@@ -9,4 +9,5 @@ dependencies:
   - fermitools>=2.2.0
   - healpy
   - gammapy
+  - py4j
   - pip
