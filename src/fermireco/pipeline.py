@@ -10,9 +10,8 @@ from .io.fermi.products import coverage, merge_spacecraft
 from .io.fermi.weekly import fetch_weeks, mission_weeks
 from .io.writer import write_json, write_yaml
 from .reconstruction.config import build_config
+from .reconstruction.fitting import run_fit
 from .reconstruction.reconstructor import run_setup
-
-# from .reconstruction.fitting import run_fit
 from .request import RunRequest
 from .sources import default_catalog, lookup_source
 from .timeutils import utc_to_met
@@ -75,8 +74,20 @@ def run(
     target = run_dir / "config" / "config.yaml"
     write_yaml(target, config)
     log.info("Configuration written to %s", target)
-    _, summary = run_setup(target, source.name, request.settings.roi_radius)
-    summary_target = run_dir / "stages" / "setup_summary.json"
-    write_json(summary_target, summary)
-    log.info("ROI initialized; summary written to %s", summary_target)
+    gta, summary = run_setup(target, source.name, request.settings.roi_radius)
+    write_json(run_dir / "stages" / "setup_summary.json", summary)
+    log.info(
+        "Counts: %.0f observed, %.0f predicted",
+        summary["counts_observed"],
+        summary["counts_predicted"],
+    )
+
+    fit = run_fit(
+        gta,
+        source.name,
+        request.settings,
+        lambda name, record: write_json(run_dir / "stages" / f"{name}.json", record),
+    )
+    write_json(run_dir / "stages" / "fit_summary.json", fit)
+    log.info("Final TS of %s: %.1f", source.name, fit["target_ts"])
     return target
