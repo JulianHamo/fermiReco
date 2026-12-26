@@ -22,6 +22,7 @@ def build_parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
     analyze = commands.add_parser("analyze", help="analyse one source")
     analyze.add_argument("source", nargs="+", help="e.g. 4FGL J1256.1-0547")
+    analyze.add_argument("--catalog", help="Path of the catalog to use")
     analyze.add_argument("--ra", type=float, help="ROI centre RA (deg)")
     analyze.add_argument("--dec", type=float, help="ROI centre Dec (deg)")
     analyze.add_argument("--settings", type=Path, help="TOML overrides")
