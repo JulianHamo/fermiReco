@@ -89,3 +89,17 @@ def run_stage(
     gta.write_roi(f"stage_{label.lower()}")
     save(f"stage_{label.lower()}", record)
     return record
+
+
+def excess_fraction(source: np.ndarray, total: np.ndarray, mask: np.ndarray) -> float:
+    """Source counts over all other model counts inside the mask."""
+    own = float(source[:, mask].sum())
+    others = float(total[:, mask].sum()) - own
+    return own / others if others > 0 else 0.0
+
+
+def source_ts(gta: Any, name: str) -> float:
+    """Recompute and return the TS; an undefined value counts as zero."""
+    gta.update_source(name)
+    ts = float(gta.roi.get_source_by_name(name)["ts"])
+    return ts if np.isfinite(ts) else 0.0
