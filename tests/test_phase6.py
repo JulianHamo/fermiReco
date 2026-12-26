@@ -28,6 +28,7 @@ class FakeAnalysis:
 
     def __init__(self, target_ts=100.0, fail=False):
         self.fail, self.saved, self.freed = fail, [], []
+        self.fits = []
         self.sources = [
             Source("target", 0.0, target_ts, 50),
             Source("near", 2.0, 30.0, 40),
@@ -73,8 +74,11 @@ class FakeAnalysis:
     def set_parameter(self, name, par, value, **kwargs):
         self.pars[name, par]["value"] = value
 
-    def fit(self, tol):
-        self.freed.append({k for k, p in self.pars.items() if p["free"]})
+    def _free(self):
+        return {k for k, p in self.pars.items() if p["free"]}
+
+    def fit(self, tol, optimizer="MINUIT", update=True):
+        self.fits.append((self._free(), optimizer))
         if not self.fail:
             for p in self.pars.values():
                 if p["free"]:
@@ -91,6 +95,7 @@ class FakeAnalysis:
 
     def write_roi(self, name):
         self.saved.append(name)
+        self.freed.append(self._free())
 
     def model_counts_map(self, name=None):
         pixels = SkyCoord(
@@ -162,3 +167,24 @@ def test_records_and_failed_fits():
     assert records["stage_a"]["success"] is False
     assert records["stage_a"]["warnings"]
     json.dumps([summary, records], allow_nan=False)
+
+
+def test_stage_a_avoids_the_100_parameter_limit():
+    fake = FakeAnalysis()
+    _, records = run(fake)
+    assert fake.fits[0][1] == "NEWMINUIT"
+    assert records["stage_a"]["optimizer"] == "NEWMINUIT"
+
+
+def test_ts_is_measured_after_fitting_the_norm():
+    fake = FakeAnalysis()
+    fitting.measure_ts(fake, "faint", 1e-4)
+    free = fake.fits[-1][0]
+    assert names(free, "n") == {"faint", "galdiff", "isodiff"}
+    assert names(free, "s") == set()
+    assert all(p["value"] == 1.0 for p in fake.pars.values())
+
+
+def test_failed_fit_has_no_likelihood():
+    _, records = run(FakeAnalysis(fail=True))
+    assert records["stage_a"]["loglike"] is None

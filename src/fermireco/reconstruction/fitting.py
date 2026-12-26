@@ -53,12 +53,16 @@ def _number(value: float) -> float | None:
 
 
 def run_stage(
-    gta: Any, label: str, tol: float, save: Callable[[str, dict], None]
+    gta: Any,
+    label: str,
+    tol: float,
+    save: Callable[[str, dict], None],
+    optimizer: str = "MINUIT",
 ) -> dict:
     """Fit with the current free parameters and record the outcome."""
     n_free = len(gta.get_params(freeonly=True))
-    log.info("Stage %s: %d free parameters, tol=%g", label, n_free, tol)
-    result = gta.fit(tol=tol)
+    log.info("Stage %s: %d free parameters, %s, tol=%g", label, n_free, optimizer, tol)
+    result = gta.fit(tol=tol, optimizer=optimizer)
     params, warnings = [], []
     for p in gta.get_params():
         params.append(
@@ -79,12 +83,13 @@ def run_stage(
     record = {
         "stage": label,
         "tol": tol,
+        "optimizer": optimizer,
         "n_free": n_free,
         "success": bool(result["fit_success"]),
         "quality": int(result["fit_quality"]),
         "status": int(result["fit_status"]),
         "edm": _number(result.get("edm", np.nan)),
-        "loglike": _number(result["loglike"]),
+        "loglike": (_number(result["loglike"]) if result["fit_success"] else None),
         "warnings": warnings,
         "parameters": params,
     }
@@ -100,11 +105,22 @@ def excess_fraction(source: np.ndarray, total: np.ndarray, mask: np.ndarray) -> 
     return own / others if others > 0 else 0.0
 
 
-def source_ts(gta: Any, name: str) -> float:
-    """Recompute and return the TS; an undefined value counts as zero."""
+def read_ts(gta: Any, name: str) -> float:
+    """TS at the current values: meaningful only if the norm is fitted."""
     gta.update_source(name)
     ts = float(gta.roi.get_source_by_name(name)["ts"])
     return ts if np.isfinite(ts) else 0.0
+
+
+def measure_ts(gta: Any, name: str, tol: float) -> float:
+    """Fit the norm (and the diffuse norms), read TS, then undo the fit."""
+    before = snapshot(gta)
+    free_only(gta, [], [name])
+    gta.fit(tol=tol, update=False)
+    ts = read_ts(gta, name)
+    for changed in (name, *DIFFUSE):
+        restore(gta, before, changed)
+    return ts
 
 
 def find_weak(gta: Any, names: list[str], settings: Settings) -> dict:
@@ -116,7 +132,7 @@ def find_weak(gta: Any, names: list[str], settings: Settings) -> dict:
         position = gta.roi.get_source_by_name(name).skydir
         mask = pixels.separation(position).deg <= settings.excess_radius
         excess = excess_fraction(gta.model_counts_map(name).data, total.data, mask)
-        ts = source_ts(gta, name)
+        ts = measure_ts(gta, name, settings.tol_later)
         if ts < settings.ts_fix or excess < settings.excess_fraction_min:
             weak[name] = {"ts": ts, "excess": excess}
     return weak
@@ -134,7 +150,7 @@ def run_fit(
     ]
 
     free_only(gta, [target, *inside], [])
-    a = run_stage(gta, "A", settings.tol_stage_a, save)
+    a = run_stage(gta, "A", settings.tol_stage_a, save, settings.optimizer_stage_a)
 
     weak = find_weak(gta, inside, settings)
     for name in weak:
@@ -153,18 +169,18 @@ def run_fit(
     free_only(gta, [target], near)
     c = run_stage(gta, "C", settings.tol_later, save)
 
-    shape_free = source_ts(gta, target) >= settings.ts_detection
+    shape_free = read_ts(gta, target) >= settings.ts_detection
     if not shape_free:
         restore(gta, catalogue, target, keep_norm=True)
     free_only(gta, [target] if shape_free else [], [] if shape_free else [target])
     d = run_stage(gta, "D", settings.tol_later, save)
 
-    ts = source_ts(gta, target)
+    ts = read_ts(gta, target)
     if shape_free and ts < settings.ts_detection:
         restore(gta, catalogue, target, keep_norm=True)
         free_only(gta, [], [target])
         d = run_stage(gta, "D", settings.tol_later, save)
-        ts, shape_free = source_ts(gta, target), False
+        ts, shape_free = read_ts(gta, target), False
 
     return {
         "stages": {

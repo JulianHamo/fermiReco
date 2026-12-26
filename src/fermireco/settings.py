@@ -34,6 +34,7 @@ class Settings:
     sed_bin_ts_min: float = 4.0
     ul_confidence: float = 0.95
     ebl_model: str = "dominguez"
+    optimizer_stage_a: str = "NEWMINUIT"
 
     def __post_init__(self) -> None:
         if not 0 < self.emin < self.emax:
