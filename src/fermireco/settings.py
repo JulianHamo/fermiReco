@@ -19,7 +19,7 @@ class Settings:
     emin: float = 100.0  # MeV
     emax: float = 1.0e6  # MeV
     binsz: float = 0.1
-    bins_per_decade: int = 0
+    bins_per_decade: int = 8
     data_radius: float = 20.0  # degrees
     roi_radius: float = 15.0  # degrees
     roi_width: float = 21.0  # degrees
