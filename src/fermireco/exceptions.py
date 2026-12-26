@@ -15,3 +15,7 @@ class SourceNameError(FermiMonitorError):
 
 class DataError(FermiMonitorError):
     """Data not found."""
+
+
+class CatalogError(FermiMonitorError):
+    """Source not found in catalog."""
