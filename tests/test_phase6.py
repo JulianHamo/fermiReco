@@ -1,0 +1,164 @@
+"""Specification of Phase 6: make these tests pass (no Science Tools needed)."""
+
+import json
+from types import SimpleNamespace
+
+import astropy.units as u
+import numpy as np
+import pytest
+from astropy.coordinates import SkyCoord
+
+from fermireco.reconstruction import fitting
+from fermireco.settings import Settings
+
+
+def sky(ra):
+    return SkyCoord(ra * u.deg, 0 * u.deg)
+
+
+class Source(dict):
+    def __init__(self, name, offset, ts, counts, diffuse=False):
+        super().__init__(offset=offset, ts=ts)
+        self.name, self.diffuse, self.counts = name, diffuse, counts
+        self.skydir = sky(offset or 0)
+
+
+class FakeAnalysis:
+    """Each source has a norm ("n") and a shape ("s") parameter."""
+
+    def __init__(self, target_ts=100.0, fail=False):
+        self.fail, self.saved, self.freed = fail, [], []
+        self.sources = [
+            Source("target", 0.0, target_ts, 50),
+            Source("near", 2.0, 30.0, 40),
+            Source("middle", 8.0, 30.0, 40),
+            Source("faint", 10.0, 2.0, 40),
+            Source("outside", 18.0, 50.0, 40),
+            Source("galdiff", None, 500.0, 100, diffuse=True),
+            Source("isodiff", None, 500.0, 100, diffuse=True),
+        ]
+        self.roi = SimpleNamespace(sources=self.sources, get_source_by_name=self._get)
+        self.pars = {
+            (s.name, p): {
+                "src_name": s.name,
+                "par_name": p,
+                "value": 1.0,
+                "scale": 2.0,
+                "error": 0.1,
+                "free": False,
+                "min": 0.0,
+                "max": 10.0,
+                "is_norm": p == "n",
+            }
+            for s in self.sources
+            for p in ("n", "s")
+        }
+
+    def _get(self, name):
+        return next(s for s in self.sources if s.name == name)
+
+    def get_params(self, freeonly=False):
+        return [dict(p) for p in self.pars.values() if p["free"] or not freeonly]
+
+    def free_parameter(self, name, par, free=True):
+        self.pars[name, par]["free"] = free
+
+    def free_source(self, name):
+        self.free_parameter(name, "n")
+        self.free_parameter(name, "s")
+
+    def free_norm(self, name):
+        self.free_parameter(name, "n")
+
+    def set_parameter(self, name, par, value, **kwargs):
+        self.pars[name, par]["value"] = value
+
+    def fit(self, tol):
+        self.freed.append({k for k, p in self.pars.items() if p["free"]})
+        if not self.fail:
+            for p in self.pars.values():
+                if p["free"]:
+                    p["value"] = 3.0
+        return {
+            "fit_success": not self.fail,
+            "fit_quality": 3,
+            "fit_status": 0,
+            "loglike": -10.0,
+        }
+
+    def update_source(self, name):
+        pass
+
+    def write_roi(self, name):
+        self.saved.append(name)
+
+    def model_counts_map(self, name=None):
+        pixels = SkyCoord(
+            [[s.skydir.ra.deg for s in self.sources[:5]]], [[0.0] * 5], unit="deg"
+        )
+        data = np.zeros((1, 1, 5))
+        for i, source in enumerate(self.sources[:5]):
+            if name in (None, source.name):
+                data[0, 0, i] += source.counts
+        if name is None:
+            data += 100
+        coords = SimpleNamespace(skycoord=pixels)
+        image = SimpleNamespace(get_coord=lambda: coords)
+        geom = SimpleNamespace(to_image=lambda: image)
+        return SimpleNamespace(data=data, geom=geom)
+
+
+def run(fake):
+    records = {}
+    summary = fitting.run_fit(fake, "target", Settings(), records.__setitem__)
+    return summary, records
+
+
+def names(free_set, par):
+    return {source for source, p in free_set if p == par}
+
+
+def test_excess_fraction():
+    source = np.array([[[5.0, 9.0]]])
+    total = np.array([[[105.0, 9.0]]])
+    mask = np.array([[True, False]])
+    assert fitting.excess_fraction(source, total, mask) == pytest.approx(0.05)
+
+
+def test_who_is_free_at_each_stage():
+    fake = FakeAnalysis()
+    summary, _ = run(fake)
+    a, b, c, d = fake.freed
+    diffuse = {"galdiff", "isodiff"}
+    assert names(a, "s") == {"target", "near", "middle", "faint"}
+    assert names(a, "n") == names(a, "s") | diffuse
+    assert names(b, "s") == {"target", "near", "middle"}
+    assert names(c, "s") == {"target"}
+    assert names(c, "n") == {"target", "near"} | diffuse
+    assert names(d, "n") == {"target"} | diffuse
+    assert names(d, "s") == {"target"}
+    assert list(summary["weak_sources"]) == ["faint"]
+
+
+def test_weak_source_returns_to_catalogue_value():
+    fake = FakeAnalysis()
+    run(fake)
+    assert fake.pars["faint", "s"]["value"] == 1.0
+
+
+def test_low_ts_target_keeps_catalogue_shape():
+    fake = FakeAnalysis(target_ts=10.0)
+    summary, _ = run(fake)
+    assert names(fake.freed[-1], "s") == set()
+    assert fake.pars["target", "s"]["value"] == 1.0
+    assert summary["target_shape_free"] is False
+
+
+def test_records_and_failed_fits():
+    fake = FakeAnalysis(fail=True)
+    summary, records = run(fake)
+    assert list(records) == ["stage_a", "stage_b", "stage_c", "stage_d"]
+    assert fake.saved == list(records)
+    assert records["stage_a"]["success"] is False
+    assert records["stage_a"]["warnings"]
+    json.dumps([summary, records], allow_nan=False)
