@@ -4,6 +4,8 @@ import json
 from dataclasses import asdict
 from pathlib import Path
 
+import yaml
+
 from .. import __version__
 from ..request import RunRequest
 
@@ -27,3 +29,13 @@ def create_run_dir(root: Path, request: RunRequest) -> Path:
         json.dumps(record, indent=2, default=lambda t: t.isoformat())
     )
     return run_dir
+
+
+def write_json(path: Path, content: dict) -> None:
+    """Write a machine-readable result file."""
+    path.write_text(json.dumps(content, indent=2))
+
+
+def write_yaml(path: Path, content: dict) -> None:
+    """Write a YAML configuration, keeping the order of the sections."""
+    path.write_text(yaml.safe_dump(content, sort_keys=False))
