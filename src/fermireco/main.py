@@ -8,6 +8,7 @@ from pathlib import Path
 from .exceptions import ConfigurationError, FermiMonitorError
 from .io.writer import create_run_dir
 from .logging_setup import setup_logging
+from .pipeline import run
 from .request import RunRequest
 from .settings import load_settings
 from .sources import normalise_name
@@ -22,11 +23,11 @@ def build_parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
     analyze = commands.add_parser("analyze", help="analyse one source")
     analyze.add_argument("source", nargs="+", help="e.g. 4FGL J1256.1-0547")
-    analyze.add_argument("--catalog", help="Path of the catalog to use")
     analyze.add_argument("--ra", type=float, help="ROI centre RA (deg)")
     analyze.add_argument("--dec", type=float, help="ROI centre Dec (deg)")
     analyze.add_argument("--settings", type=Path, help="TOML overrides")
     analyze.add_argument("--output", type=Path, default=Path("results"))
+    analyze.add_argument("--catalog", type=Path, help="other 4FGL file")
     analyze.add_argument("-v", "--verbose", action="store_true")
     return parser
 
@@ -55,5 +56,11 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     log.info("Run directory: %s", run_dir)
     log.info("Window: %s to %s", tmin.isoformat(), tmax.isoformat())
-    log.warning("Analysis stages are not implemented yet (Phase 2).")
+    try:
+        run(request, run_dir, args.data_dir, args.catalog)
+    except (FermiMonitorError, OSError) as exc:
+        log.error("%s", exc)
+        log.debug("Details", exc_info=True)
+        return 1
+    log.warning("Analysis stages are not implemented yet.")
     return 0
