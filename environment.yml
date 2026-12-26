@@ -11,3 +11,5 @@ dependencies:
   - gammapy
   - py4j
   - pip
+  - pip:
+    - fink-client
