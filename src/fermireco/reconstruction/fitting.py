@@ -120,3 +120,59 @@ def find_weak(gta: Any, names: list[str], settings: Settings) -> dict:
         if ts < settings.ts_fix or excess < settings.excess_fraction_min:
             weak[name] = {"ts": ts, "excess": excess}
     return weak
+
+
+def run_fit(
+    gta: Any, target: str, settings: Settings, save: Callable[[str, dict], None]
+) -> dict:
+    """Run stages A to D and summarise them."""
+    catalogue = snapshot(gta)
+    inside = [
+        s.name
+        for s in gta.roi.sources
+        if not s.diffuse and s.name != target and s["offset"] <= settings.roi_radius
+    ]
+
+    free_only(gta, [target, *inside], [])
+    a = run_stage(gta, "A", settings.tol_stage_a, save)
+
+    weak = find_weak(gta, inside, settings)
+    for name in weak:
+        restore(gta, catalogue, name)
+    strong = [n for n in inside if n not in weak]
+    free_only(gta, [target, *strong], [])
+    b = run_stage(gta, "B", settings.tol_later, save)
+
+    centre = gta.roi.get_source_by_name(target).skydir
+    near = [
+        n
+        for n in strong
+        if centre.separation(gta.roi.get_source_by_name(n).skydir).deg
+        <= settings.near_radius
+    ]
+    free_only(gta, [target], near)
+    c = run_stage(gta, "C", settings.tol_later, save)
+
+    shape_free = source_ts(gta, target) >= settings.ts_detection
+    if not shape_free:
+        restore(gta, catalogue, target, keep_norm=True)
+    free_only(gta, [target] if shape_free else [], [] if shape_free else [target])
+    d = run_stage(gta, "D", settings.tol_later, save)
+
+    ts = source_ts(gta, target)
+    if shape_free and ts < settings.ts_detection:
+        restore(gta, catalogue, target, keep_norm=True)
+        free_only(gta, [], [target])
+        d = run_stage(gta, "D", settings.tol_later, save)
+        ts, shape_free = source_ts(gta, target), False
+
+    return {
+        "stages": {
+            r["stage"]: {k: r[k] for k in ("success", "quality", "loglike", "n_free")}
+            for r in (a, b, c, d)
+        },
+        "weak_sources": weak,
+        "near_sources": near,
+        "target_ts": ts,
+        "target_shape_free": shape_free,
+    }
