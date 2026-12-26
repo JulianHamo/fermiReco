@@ -19,3 +19,7 @@ class DataError(FermiMonitorError):
 
 class CatalogError(FermiMonitorError):
     """Source not found in catalog."""
+
+
+class AnalysisError(FermiMonitorError):
+    """Fermipy analysis could not finish."""
