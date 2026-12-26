@@ -1,5 +1,6 @@
 """High-level function to run main"""
 
+import logging
 import os
 import shutil
 from datetime import datetime
@@ -7,7 +8,13 @@ from pathlib import Path
 
 from .io.fermi.products import coverage, merge_spacecraft
 from .io.fermi.weekly import fetch_weeks, mission_weeks
+from .io.writer import write_json, write_yaml
+from .reconstruction.config import build_config
+from .request import RunRequest
+from .sources import default_catalog, lookup_source
 from .timeutils import utc_to_met
+
+log = logging.getLogger(__name__)
 
 
 def _pin(source: Path, directory: Path) -> Path:
@@ -37,3 +44,32 @@ def acquire_data(cache: Path, run_data: Path, tmin: datetime, tmax: datetime) ->
         "scfile": str(merged),
         "coverage": info,
     }
+
+
+def run(
+    request: RunRequest, run_dir: Path, cache: Path, catalog: Path | None = None
+) -> Path:
+    """Run the implemented steps and return the configuration path."""
+    path = (catalog or default_catalog()).resolve()
+    # Look the source up first: a wrong name should not cost a download.
+    source = lookup_source(path, request.source)
+
+    data = acquire_data(cache, run_dir / "data", request.tmin, request.tmax)
+    write_json(run_dir / "data.json", data)
+    log.info(
+        "Coverage: %.0f%% of the window, %.1f h missing at the end",
+        100 * data["coverage"]["covered_fraction"],
+        data["coverage"]["missing_at_end_hours"],
+    )
+
+    config = build_config(
+        request,
+        source,
+        data,
+        str(path) if catalog else "4FGL-DR4",
+        str((run_dir / "stages").resolve()),
+    )
+    target = run_dir / "config" / "config.yaml"
+    write_yaml(target, config)
+    log.info("Configuration written to %s", target)
+    return target
