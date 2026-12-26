@@ -114,6 +114,7 @@ results/
 outputs/
 figures/
 data/
+stages/
 
 # =========================
 # Environment variables / secrets

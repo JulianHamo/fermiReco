@@ -48,7 +48,7 @@ warn_redundant_casts = true
 warn_unused_ignores = true
 
 [[tool.mypy.overrides]]
-module = ["astropy.*", "yaml.*"]
+module = ["astropy.*", "yaml.*", "fermipy.*"]
 ignore_missing_imports = true
 
 [dependency-groups]
