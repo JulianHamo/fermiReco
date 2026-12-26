@@ -1,6 +1,7 @@
 """Likelihood fit of the spectral shape of the ROI's sources"""
 
 import logging
+from collections.abc import Callable
 from typing import Any
 
 import numpy as np
@@ -47,3 +48,44 @@ def free_only(gta: Any, full: list[str], norm_only: list[str]) -> None:
 def _number(value: float) -> float | None:
     """Make a value JSON-safe (NaN and infinity become null)."""
     return float(value) if np.isfinite(value) else None
+
+
+def run_stage(
+    gta: Any, label: str, tol: float, save: Callable[[str, dict], None]
+) -> dict:
+    """Fit with the current free parameters and record the outcome."""
+    n_free = len(gta.get_params(freeonly=True))
+    log.info("Stage %s: %d free parameters, tol=%g", label, n_free, tol)
+    result = gta.fit(tol=tol)
+    params, warnings = [], []
+    for p in gta.get_params():
+        params.append(
+            {
+                "source": p["src_name"],
+                "name": p["par_name"],
+                "value": _number(p["value"] * p["scale"]),
+                "error": (_number(p["error"] * abs(p["scale"])) if p["free"] else None),
+                "free": bool(p["free"]),
+            }
+        )
+        margin = 1e-3 * (p["max"] - p["min"])
+        if p["free"] and not (p["min"] + margin < p["value"] < p["max"] - margin):
+            warnings.append(f"{p['src_name']} {p['par_name']} is at a bound")
+    if not result["fit_success"]:
+        warnings.append("Fit failed; previous values were restored")
+        log.warning("Stage %s did not converge", label)
+    record = {
+        "stage": label,
+        "tol": tol,
+        "n_free": n_free,
+        "success": bool(result["fit_success"]),
+        "quality": int(result["fit_quality"]),
+        "status": int(result["fit_status"]),
+        "edm": _number(result.get("edm", np.nan)),
+        "loglike": _number(result["loglike"]),
+        "warnings": warnings,
+        "parameters": params,
+    }
+    gta.write_roi(f"stage_{label.lower()}")
+    save(f"stage_{label.lower()}", record)
+    return record
