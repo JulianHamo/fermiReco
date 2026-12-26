@@ -17,7 +17,7 @@ dependencies = [
 ]
 
 [project.scripts]
-fermireco = "fermireco:main"
+fermireco = "fermireco.main:main"
 
 [build-system]
 requires = ["hatchling"]

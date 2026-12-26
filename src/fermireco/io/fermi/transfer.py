@@ -62,6 +62,7 @@ def _download_once(url: str, target: Path, table: str) -> None:
 def download(url: str, target: Path, table: str, attempts: int = 3) -> bool:
     """Download with retries. Return False if the file does not exist."""
     target.parent.mkdir(parents=True, exist_ok=True)
+    log.info("Creating directory %s", target.parent)
     for attempt in range(1, attempts + 1):
         try:
             _download_once(url, target, table)

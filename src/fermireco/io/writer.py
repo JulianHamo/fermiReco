@@ -9,7 +9,7 @@ import yaml
 from .. import __version__
 from ..request import RunRequest
 
-SUBDIRS = ("config", "stages", "sed", "photons", "figures", "logs")
+SUBDIRS = ("data", "config", "stages", "sed", "photons", "figures", "logs")
 
 
 def slug(name: str) -> str:
