@@ -1,9 +1,8 @@
-"""Fermi-LAT data retrieval and formatting"""
+"""Source existence check"""
 
 import re
-from datetime import UTC, datetime, timedelta
 
-from ..exceptions import SourceNameError
+from .exceptions import SourceNameError
 
 _PATTERN = re.compile(
     r"(?:4FGL)?\s*J(\d{2})(\d{2}\.\d)([+-])(\d{2})(\d{2})([a-z]?)",
@@ -19,9 +18,3 @@ def normalise_name(text: str) -> str:
     if int(hours) > 23 or float(minutes) >= 60 or int(degrees) > 90 or int(arcmin) > 59:
         raise SourceNameError(f"Impossible coordinates in name: {text!r}")
     return f"4FGL J{hours}{minutes}{sign}{degrees}{arcmin}{suffix}"
-
-
-def time_window(days: float, now: datetime | None = None) -> tuple[datetime, datetime]:
-    """Return (tmin, tmax) in UTC, starting now unless specified otherwise."""
-    tmax = now if now is not None else datetime.now(UTC)
-    return tmax - timedelta(days=days), tmax

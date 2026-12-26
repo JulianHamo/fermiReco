@@ -11,3 +11,7 @@ class ConfigurationError(FermiMonitorError):
 
 class SourceNameError(FermiMonitorError):
     """Not formattable 4FGL name."""
+
+
+class DataError(FermiMonitorError):
+    """Data not found."""

@@ -6,10 +6,11 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from fermireco.exceptions import ConfigurationError, SourceNameError
-from fermireco.io.fermi import normalise_name, time_window
 from fermireco.io.writer import slug
 from fermireco.main import main
 from fermireco.settings import load_settings
+from fermireco.sources import normalise_name
+from fermireco.timeutils import time_window
 
 NAME = "4FGL J1256.1-0547"
 

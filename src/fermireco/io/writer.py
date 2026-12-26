@@ -1,26 +1,13 @@
 """Run directories and run metadata."""
 
 import json
-from dataclasses import asdict, dataclass
-from datetime import datetime
+from dataclasses import asdict
 from pathlib import Path
 
 from .. import __version__
-from ..settings import Settings
+from ..request import RunRequest
 
 SUBDIRS = ("config", "stages", "sed", "photons", "figures", "logs")
-
-
-@dataclass(frozen=True)
-class RunRequest:
-    """User query for the run."""
-
-    source: str
-    tmin: datetime
-    tmax: datetime
-    ra: float | None
-    dec: float | None
-    settings: Settings
 
 
 def slug(name: str) -> str:
