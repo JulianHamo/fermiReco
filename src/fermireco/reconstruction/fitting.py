@@ -168,13 +168,22 @@ def run_fit(
         if not s.diffuse and s.name != target and s["offset"] <= settings.roi_radius
     ]
 
-    free_only(gta, [target, *inside], [])
-    a = run_stage(gta, "A", settings.tol_stage_a, save, settings.optimizer_stage_a)
+    records = []
+    if settings.run_stage_a:
+        free_only(gta, [target, *inside], [])
+        a = run_stage(
+            gta,
+            "A",
+            settings.tol_stage_a,
+            save,
+            settings.optimizer_stage_a,
+        )
+        records.append(a)
 
-    if not (a["success"] and a["status"] == 0):
-        log.warning("Stage A is not clean: restarting from catalogue values")
-        for name in [target, *inside, *DIFFUSE]:
-            restore(gta, catalogue, name)
+        if not (a["success"] and a["status"] == 0):
+            log.warning("Stage A is not clean: restarting from catalogue values")
+            for name in [target, *inside, *DIFFUSE]:
+                restore(gta, catalogue, name)
 
     weak = find_weak(gta, inside, settings)
     for name in weak:
@@ -211,7 +220,7 @@ def run_fit(
             r["stage"]: {
                 k: r[k] for k in ("success", "status", "quality", "loglike", "n_free")
             }
-            for r in (a, b, c, d)
+            for r in (*records, b, c, d)
         },
         "weak_sources": weak,
         "near_sources": near,
