@@ -149,10 +149,18 @@ def find_weak(gta: Any, names: list[str], settings: Settings) -> dict:
     weak = {}
     for name in names:
         position = gta.roi.get_source_by_name(name).skydir
-        mask = pixels.separation(position).deg <= settings.excess_radius
-        excess = excess_fraction(gta.model_counts_map(name).data, total.data, mask)
+        separation = pixels.separation(position).deg
+        excess = None
+        if separation.min() <= settings.binsz:
+            excess = excess_fraction(
+                gta.model_counts_map(name).data,
+                total.data,
+                separation <= settings.excess_radius,
+            )
         ts = measure_ts(gta, name, settings.tol_later)
-        if ts < settings.ts_fix or excess < settings.excess_fraction_min:
+        if ts < settings.ts_fix or (
+            excess is not None and excess < settings.excess_fraction_min
+        ):
             weak[name] = {"ts": ts, "excess": excess}
     return weak
 
