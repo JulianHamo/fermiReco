@@ -1,8 +1,11 @@
 """Spectral energy distribution of the target."""
 
+import json
+from pathlib import Path
 from typing import Any, cast
 
 import numpy as np
+from astropy.table import Table
 
 from ..exceptions import AnalysisError
 from ..settings import Settings
@@ -100,3 +103,13 @@ def build_points(
                     point[f"{name}_int{suffix}"] = corrected
         points.append(point)
     return points
+
+
+def save_sed(directory: Path, result: dict) -> None:
+    """Write the SED as JSON (with metadata) and as a CSV table."""
+    (directory / "sed.json").write_text(json.dumps(result, indent=2))
+    rows = [
+        {k: (np.nan if v is None else v) for k, v in p.items()}
+        for p in result["points"]
+    ]
+    Table(rows).write(directory / "sed.csv", format="ascii.csv", overwrite=True)
