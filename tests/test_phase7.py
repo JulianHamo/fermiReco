@@ -4,6 +4,7 @@ import json
 from types import SimpleNamespace
 
 import pytest
+
 from fermireco.reconstruction.parameters import (
     extract_parameters,
     photon_index,
