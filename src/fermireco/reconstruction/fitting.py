@@ -22,10 +22,19 @@ def snapshot(gta: Any) -> dict:
     }
 
 
-def restore(gta: Any, saved: dict, source: str, keep_norm: bool = False) -> None:
-    """Put a source back to its saved values (optionally not its norm)."""
+def restore(
+    gta: Any,
+    saved: dict,
+    *sources: str,
+    keep_norm: bool = False,
+) -> None:
+    """Put sources back to their saved values (optionally not their norms).
+
+    get_params() is slow with many sources, so it is called only once.
+    """
     for p in gta.get_params():
-        if p["src_name"] != source or (keep_norm and p["is_norm"]):
+        source = p["src_name"]
+        if source not in sources or (keep_norm and p["is_norm"]):
             continue
         value, scale = saved[source, p["par_name"]]
         gta.set_parameter(
