@@ -5,6 +5,8 @@ from typing import Any
 
 import numpy as np
 
+from .fitting import fill_source
+
 log = logging.getLogger(__name__)
 
 # Parameter holding the photon index, and the sign that makes it positive.
@@ -43,3 +45,30 @@ def photon_index(parameters: dict) -> dict | None:
                 "free": p["free"],
             }
     return None
+
+
+def extract_parameters(gta: Any, target: str, ts: float, ts_detection: float) -> dict:
+    """Report fluxes for a detection, upper limits otherwise."""
+    fill_source(gta, target)
+    source = gta.roi.get_source_by_name(target)
+    detected = ts >= ts_detection
+    measured = ("flux", "flux_err", "eflux", "eflux_err")
+    limits = ("flux_ul95", "eflux_ul95")
+    result = {
+        "source": target,
+        "spectrum_type": source["SpectrumType"],
+        "classification": "detection" if detected else "upper_limit",
+        "ts": float(ts),
+        "npred": _number(source["npred"]),
+        "parameters": spectral_parameters(gta, target),
+        "units": {"flux": "ph cm-2 s-1", "eflux": "MeV cm-2 s-1"},
+    }
+    result["photon_index"] = photon_index(result["parameters"])
+    for key in measured:
+        result[key] = _number(source[key]) if detected else None
+    for key in limits:
+        result[key] = None if detected else _number(source[key])
+    wanted = measured if detected else limits
+    if any(result[key] is None for key in wanted):
+        log.warning("Some %s values are unavailable", result["classification"])
+    return result
