@@ -2,8 +2,11 @@
 
 from typing import Any, cast
 
+import numpy as np
+
 from ..exceptions import AnalysisError
 from ..settings import Settings
+from .ebl import OpticalDepth, bin_transmission
 
 QUANTITIES = ("dnde", "e2dnde")
 
@@ -43,3 +46,57 @@ def compute_sed(gta: Any, target: str, settings: Settings) -> dict:
         )
     except Exception as exc:
         raise AnalysisError(f"SED failed: {exc}") from exc
+
+
+def _number(value: float) -> float | None:
+    return float(value) if np.isfinite(value) else None
+
+
+def build_points(
+    raw: dict,
+    detected: bool,
+    settings: Settings,
+    redshift: float | None = None,
+    tau: OpticalDepth | None = None,
+) -> list[dict]:
+    """Turn Fermipy's arrays into one record per energy bin.
+
+    A bin is a flux point only if the source and the bin are significant;
+    otherwise it is an upper limit. ``*_int`` values are de-absorbed.
+    """
+    points = []
+    for i in range(len(raw["e_ctr"])):
+        upper = not (detected and raw["ts"][i] >= settings.sed_bin_ts_min)
+        point = {
+            "e_min": float(raw["e_min"][i]),
+            "e_ctr": float(raw["e_ctr"][i]),
+            "e_max": float(raw["e_max"][i]),
+            "ts": _number(raw["ts"][i]),
+            "npred": _number(raw["npred"][i]),
+            "is_upper_limit": upper,
+        }
+        for name in QUANTITIES:
+            point[name] = None if upper else _number(raw[name][i])
+            point[f"{name}_err"] = None if upper else _number(raw[f"{name}_err"][i])
+            point[f"{name}_ul"] = _number(raw[f"{name}_ul95"][i]) if upper else None
+        if (
+            redshift is not None
+            and tau is not None
+            and point["e_min"] is not None
+            and point["e_max"] is not None
+        ):
+            transmission = bin_transmission(
+                tau, redshift, point["e_min"], point["e_max"]
+            )
+            point["tau"] = -np.log(transmission) if transmission > 0 else None
+            for name in QUANTITIES:
+                for suffix in ("", "_err", "_ul"):
+                    value = point[name + suffix]
+                    corrected = (
+                        None
+                        if value is None or transmission <= 0
+                        else _number(value / transmission)
+                    )
+                    point[f"{name}_int{suffix}"] = corrected
+        points.append(point)
+    return points
