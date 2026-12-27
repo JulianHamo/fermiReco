@@ -52,6 +52,7 @@ class FakeAnalysis:
             Source("galdiff", None, 500.0, 100, diffuse=True),
             Source("isodiff", None, 500.0, 100, diffuse=True),
         ]
+        self.pixel_ra = [s.skydir.ra.deg for s in self.sources[:5]]
         self.roi = SimpleNamespace(sources=self.sources, get_source_by_name=self._get)
         self.pars = {
             (s.name, p): {
@@ -112,9 +113,7 @@ class FakeAnalysis:
         self.freed.append(self._free())
 
     def model_counts_map(self, name=None):
-        pixels = SkyCoord(
-            [[s.skydir.ra.deg for s in self.sources[:5]]], [[0.0] * 5], unit="deg"
-        )
+        pixels = SkyCoord([self.pixel_ra], [[0.0] * 5], unit="deg")
         data = np.zeros((1, 1, 5))
         for i, source in enumerate(self.sources[:5]):
             if name in (None, source.name):
@@ -127,9 +126,11 @@ class FakeAnalysis:
         return SimpleNamespace(data=data, geom=geom)
 
 
-def run(fake):
+def run(fake, stage_a=True):
     records = {}
-    summary = fitting.run_fit(fake, "target", Settings(), records.__setitem__)
+    summary = fitting.run_fit(
+        fake, "target", Settings(run_stage_a=stage_a), records.__setitem__
+    )
     return summary, records
 
 
@@ -231,3 +232,22 @@ def test_profile_failure_is_not_fatal():
     fake.update_source = broken
     summary, _ = run(fake)
     assert summary["target_ts"] == 100.0
+
+
+def test_stage_a_is_off_by_default():
+    assert Settings().run_stage_a is False
+    fake = FakeAnalysis()
+    summary, records = run(fake, stage_a=False)
+    assert list(records) == ["stage_b", "stage_c", "stage_d"]
+    assert list(summary["stages"]) == ["B", "C", "D"]
+
+
+@pytest.mark.parametrize("ts, is_weak", [(30.0, False), (2.0, True)])
+def test_outside_the_square_only_ts_counts(ts, is_weak):
+    fake = FakeAnalysis()
+    source = fake._get("middle")
+    source.skydir, source["ts"] = sky(50), ts  # no data pixel there
+    weak = fitting.find_weak(fake, ["middle"], Settings())
+    assert ("middle" in weak) is is_weak
+    if is_weak:
+        assert weak["middle"]["excess"] is None
