@@ -52,6 +52,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         source = normalise_name(" ".join(args.source))
         _check_position(args.ra, args.dec)
+        if args.redshift is not None and not 0 < args.redshift < 10:
+            raise ConfigurationError("Redshift must be between 0 and 10")
         settings = load_settings(args.settings)
         tmin, tmax = time_window(settings.window_days)
         request = RunRequest(
