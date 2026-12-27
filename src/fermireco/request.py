@@ -15,5 +15,5 @@ class RunRequest:
     tmax: datetime
     ra: float | None
     dec: float | None
-    redshift: float | None
     settings: Settings
+    redshift: float | None = None

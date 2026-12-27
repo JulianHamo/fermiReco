@@ -60,8 +60,8 @@ def main(argv: list[str] | None = None) -> int:
             tmax,
             args.ra,
             args.dec,
-            args.redshift,
             settings,
+            args.redshift,
         )
         run_dir = create_run_dir(args.output, request)
         setup_logging(run_dir / "logs" / "pipeline.log", args.verbose)
