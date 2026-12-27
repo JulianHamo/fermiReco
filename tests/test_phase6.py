@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 from astropy.coordinates import SkyCoord
 
+from fermireco.exceptions import AnalysisError
 from fermireco.reconstruction import fitting
 from fermireco.settings import Settings
 
@@ -23,12 +24,25 @@ class Source(dict):
         self.skydir = sky(offset or 0)
 
 
+class FakeLike:
+    def __init__(self, gta):
+        self.gta = gta
+
+    def __call__(self):
+        return self.gta.value
+
+    def Ts2(self, name, reoptimize=False):
+        return self.gta._get(name)["ts"]
+
+
 class FakeAnalysis:
     """Each source has a norm ("n") and a shape ("s") parameter."""
 
     def __init__(self, target_ts=100.0, fail=False):
         self.fail, self.saved, self.freed = fail, [], []
         self.fits = []
+        self.value, self.status = 10.0, 0
+        self.like = FakeLike(self)
         self.sources = [
             Source("target", 0.0, target_ts, 50),
             Source("near", 2.0, 30.0, 40),
@@ -86,7 +100,7 @@ class FakeAnalysis:
         return {
             "fit_success": not self.fail,
             "fit_quality": 3,
-            "fit_status": 0,
+            "fit_status": self.status,
             "loglike": -10.0,
         }
 
@@ -188,3 +202,32 @@ def test_ts_is_measured_after_fitting_the_norm():
 def test_failed_fit_has_no_likelihood():
     _, records = run(FakeAnalysis(fail=True))
     assert records["stage_a"]["loglike"] is None
+
+
+def test_unclean_stage_a_is_not_propagated():
+    fake = FakeAnalysis()
+    fake.status = 156
+    summary, records = run(fake)
+    # Stage A's values are recorded, but the weak source starts again.
+    assert any(p["value"] == 6.0 for p in records["stage_a"]["parameters"])
+    assert fake.pars["middle", "s"]["value"] == 3.0
+    assert fake.pars["faint", "s"]["value"] == 1.0
+    assert summary["stages"]["A"]["status"] == 156
+
+
+def test_non_finite_likelihood_stops_the_fit():
+    fake = FakeAnalysis()
+    fake.value = float("nan")
+    with pytest.raises(AnalysisError):
+        run(fake)
+
+
+def test_profile_failure_is_not_fatal():
+    fake = FakeAnalysis()
+
+    def broken(name):
+        raise RuntimeError("infinite value")
+
+    fake.update_source = broken
+    summary, _ = run(fake)
+    assert summary["target_ts"] == 100.0

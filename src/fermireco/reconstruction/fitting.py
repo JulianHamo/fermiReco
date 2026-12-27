@@ -6,6 +6,7 @@ from typing import Any
 
 import numpy as np
 
+from ..exceptions import AnalysisError
 from ..settings import Settings
 
 log = logging.getLogger(__name__)
@@ -62,7 +63,9 @@ def run_stage(
     """Fit with the current free parameters and record the outcome."""
     n_free = len(gta.get_params(freeonly=True))
     log.info("Stage %s: %d free parameters, %s, tol=%g", label, n_free, optimizer, tol)
-    result = gta.fit(tol=tol, optimizer=optimizer)
+    if not np.isfinite(gta.like()):
+        raise AnalysisError(f"Likelihood is not finite before stage {label}")
+    result = gta.fit(tol=tol, optimizer=optimizer, update=False)
     params, warnings = [], []
     for p in gta.get_params():
         params.append(
@@ -107,9 +110,16 @@ def excess_fraction(source: np.ndarray, total: np.ndarray, mask: np.ndarray) -> 
 
 def read_ts(gta: Any, name: str) -> float:
     """TS at the current values: meaningful only if the norm is fitted."""
-    gta.update_source(name)
-    ts = float(gta.roi.get_source_by_name(name)["ts"])
+    ts = float(gta.like.Ts2(name, reoptimize=False))
     return ts if np.isfinite(ts) else 0.0
+
+
+def fill_source(gta: Any, name: str) -> None:
+    """Update Fermipy's flux and npred entries; a failure is not fatal."""
+    try:
+        gta.update_source(name)
+    except RuntimeError as exc:
+        log.warning("Could not update %s: %s", name, exc)
 
 
 def measure_ts(gta: Any, name: str, tol: float) -> float:
@@ -152,6 +162,11 @@ def run_fit(
     free_only(gta, [target, *inside], [])
     a = run_stage(gta, "A", settings.tol_stage_a, save, settings.optimizer_stage_a)
 
+    if not (a["success"] and a["status"] == 0):
+        log.warning("Stage A is not clean: restarting from catalogue values")
+        for name in [target, *inside, *DIFFUSE]:
+            restore(gta, catalogue, name)
+
     weak = find_weak(gta, inside, settings)
     for name in weak:
         restore(gta, catalogue, name)
@@ -184,7 +199,9 @@ def run_fit(
 
     return {
         "stages": {
-            r["stage"]: {k: r[k] for k in ("success", "quality", "loglike", "n_free")}
+            r["stage"]: {
+                k: r[k] for k in ("success", "status", "quality", "loglike", "n_free")
+            }
             for r in (a, b, c, d)
         },
         "weak_sources": weak,
