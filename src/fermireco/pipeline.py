@@ -50,11 +50,13 @@ def acquire_data(cache: Path, run_data: Path, tmin: datetime, tmax: datetime) ->
 
 
 def run(
-    request: RunRequest, run_dir: Path, cache: Path, catalog: Path | None = None
+    request: RunRequest,
+    run_dir: Path,
+    cache: Path,
+    catalog: Path | None = None,
 ) -> Path:
     """Run the implemented steps and return the configuration path."""
     path = (catalog or default_catalog()).resolve()
-    # Look the source up first: a wrong name should not cost a download.
     source = lookup_source(path, request.source)
 
     data = acquire_data(cache, run_dir / "data", request.tmin, request.tmax)
@@ -93,7 +95,10 @@ def run(
     log.info("Final TS of %s: %.1f", source.name, fit["target_ts"])
 
     result = extract_parameters(
-        gta, source.name, fit["target_ts"], request.settings.ts_detection
+        gta,
+        source.name,
+        fit["target_ts"],
+        request.settings.ts_detection,
     )
     gta.write_roi("final")
     write_json(
