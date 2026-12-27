@@ -29,6 +29,11 @@ def build_parser() -> argparse.ArgumentParser:
     analyze.add_argument("--output", type=Path, default=Path("results"))
     analyze.add_argument("--data-dir", type=Path, default=Path("data"))
     analyze.add_argument("--catalog", type=Path, help="other 4FGL file")
+    analyze.add_argument(
+        "--redshift",
+        type=float,
+        help="for the EBL correction of the SED",
+    )
     analyze.add_argument("-v", "--verbose", action="store_true")
     return parser
 
@@ -49,7 +54,15 @@ def main(argv: list[str] | None = None) -> int:
         _check_position(args.ra, args.dec)
         settings = load_settings(args.settings)
         tmin, tmax = time_window(settings.window_days)
-        request = RunRequest(source, tmin, tmax, args.ra, args.dec, settings)
+        request = RunRequest(
+            source,
+            tmin,
+            tmax,
+            args.ra,
+            args.dec,
+            args.redshift,
+            settings,
+        )
         run_dir = create_run_dir(args.output, request)
         setup_logging(run_dir / "logs" / "pipeline.log", args.verbose)
     except (FermiMonitorError, OSError) as exc:
