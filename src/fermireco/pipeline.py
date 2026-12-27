@@ -11,6 +11,7 @@ from .io.fermi.weekly import fetch_weeks, mission_weeks
 from .io.writer import write_json, write_yaml
 from .reconstruction.config import build_config
 from .reconstruction.fitting import run_fit
+from .reconstruction.parameters import extract_parameters
 from .reconstruction.reconstructor import run_setup
 from .request import RunRequest
 from .sources import default_catalog, lookup_source
@@ -90,4 +91,21 @@ def run(
     )
     write_json(run_dir / "stages" / "fit_summary.json", fit)
     log.info("Final TS of %s: %.1f", source.name, fit["target_ts"])
+
+    result = extract_parameters(
+        gta, source.name, fit["target_ts"], request.settings.ts_detection
+    )
+    gta.write_roi("final")
+    write_json(
+        run_dir / "results.json",
+        {
+            "window": {
+                "tmin": request.tmin.isoformat(),
+                "tmax": request.tmax.isoformat(),
+            },
+            "coverage": data["coverage"],
+            "fit": fit["stages"],
+            "target": result,
+        },
+    )
     return target
