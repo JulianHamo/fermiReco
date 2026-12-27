@@ -5,15 +5,20 @@ import os
 import shutil
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 from .io.fermi.products import coverage, merge_spacecraft
 from .io.fermi.weekly import fetch_weeks, mission_weeks
 from .io.writer import write_json, write_yaml
+from .plotting import plot_sed
 from .reconstruction.config import build_config
+from .reconstruction.ebl import optical_depth
 from .reconstruction.fitting import run_fit
 from .reconstruction.parameters import extract_parameters
 from .reconstruction.reconstructor import run_setup
+from .reconstruction.sed import build_points, compute_sed, save_sed
 from .request import RunRequest
+from .settings import Settings
 from .sources import default_catalog, lookup_source
 from .timeutils import utc_to_met
 
@@ -47,6 +52,32 @@ def acquire_data(cache: Path, run_data: Path, tmin: datetime, tmax: datetime) ->
         "scfile": str(merged),
         "coverage": info,
     }
+
+
+def make_sed(
+    gta: Any,
+    target: str,
+    detected: bool,
+    redshift: float | None,
+    settings: Settings,
+    run_dir: Path,
+) -> None:
+    """Compute, save and plot the SED of the final model."""
+    raw = compute_sed(gta, target, settings)
+    tau = None if redshift is None else optical_depth(settings.ebl_model)
+    points = build_points(raw, detected, settings, redshift, tau)
+    ebl = (
+        None
+        if redshift is None
+        else {"model": settings.ebl_model, "redshift": redshift}
+    )
+    if ebl is None:
+        log.info("No redshift: no EBL correction")
+    save_sed(
+        run_dir / "sed",
+        {"source": target, "detected": detected, "ebl": ebl, "points": points},
+    )
+    plot_sed(points, target, run_dir / "figures", settings.ebl_plot_tau_max)
 
 
 def run(
@@ -112,5 +143,13 @@ def run(
             "fit": fit["stages"],
             "target": result,
         },
+    )
+    make_sed(
+        gta,
+        source.name,
+        result["classification"] == "detection",
+        request.redshift,
+        request.settings,
+        run_dir,
     )
     return target
