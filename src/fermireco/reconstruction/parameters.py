@@ -28,3 +28,18 @@ def spectral_parameters(gta: Any, target: str) -> dict:
                 "is_norm": bool(p["is_norm"]),
             }
     return found
+
+
+def photon_index(parameters: dict) -> dict | None:
+    """The index with the convention dN/dE proportional to E^-index."""
+    for name, sign in INDEX_PARAMETERS.items():
+        if name in parameters:
+            p = parameters[name]
+            value = None if p["value"] is None else sign * p["value"]
+            return {
+                "parameter": name,
+                "value": value,
+                "error": p["error"],
+                "free": p["free"],
+            }
+    return None
