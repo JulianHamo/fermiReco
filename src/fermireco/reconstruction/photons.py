@@ -10,6 +10,7 @@ from astropy.io import Table
 
 from ..exceptions import AnalysisError
 from ..settings import Settings
+from ..timeutils import met_to_utc
 
 log = logging.getLogger(__name__)
 
@@ -43,3 +44,18 @@ def histogram(
     edges = np.geomspace(settings.emin, settings.emax, n_bins + 1)
     counts, _ = np.histogram(np.asarray(energies), bins=edges)
     return edges, counts
+
+
+def most_energetic(events: Table, target: str) -> dict | None:
+    """Describe the highest-energy event, or None if there is none."""
+    if len(events) == 0:
+        return None
+    event = events[int(np.argmax(events["ENERGY"]))]
+    return {
+        "energy_mev": float(event["ENERGY"]),
+        "probability": float(event[target]),
+        "time_met": float(event["TIME"]),
+        "time_utc": met_to_utc(float(event["TIME"])),
+        "ra": float(event["RA"]),
+        "dec": float(event["DEC"]),
+    }
