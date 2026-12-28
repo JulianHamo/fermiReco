@@ -588,7 +588,7 @@ sdist = { url = "https://files.pythonhosted.org/packages/f0/07/086e123d74b2be1e0
 
 [[package]]
 name = "fermireco"
-version = "0.1.0"
+version = "1.0.0"
 source = { editable = "." }
 dependencies = [
     { name = "astropy" },

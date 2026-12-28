@@ -11,7 +11,6 @@ import pytest
 from fermireco.main import main
 
 pytestmark = [
-    pytest.mark.fermi,
     pytest.mark.skipif(
         not os.environ.get("FERMIRECO_INTEGRATION"),
         reason="set FERMIRECO_INTEGRATION=1 to run",
