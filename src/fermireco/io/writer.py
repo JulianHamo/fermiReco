@@ -23,7 +23,11 @@ def slug(name: str) -> str:
 def create_run_dir(root: Path, request: RunRequest) -> Path:
     """Create a new, never-overwritten directory and record the request."""
     stamp = request.tmax.strftime("%Y%m%dT%H%M%SZ")
-    run_dir = root / slug(request.source) / stamp
+    parent = root / slug(request.source)
+    run_dir, number = parent / stamp, 1
+    while run_dir.exists():
+        number += 1
+        run_dir = parent / f"{stamp}_{number}"
     run_dir.mkdir(parents=True, exist_ok=False)
     for name in SUBDIRS:
         (run_dir / name).mkdir()
