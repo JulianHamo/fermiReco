@@ -3,6 +3,7 @@
 import argparse
 import logging
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 
 from . import pipeline
@@ -38,12 +39,37 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def parse_tmax(text: str | None) -> datetime | None:
+    """Parse --tmax; a time without zone is taken as UTC."""
+    if text is None:
+        return None
+    try:
+        when = datetime.fromisoformat(text)
+    except ValueError as exc:
+        raise ConfigurationError(f"Not an ISO date: {text}") from exc
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=UTC)
+    start = datetime(2008, 8, 11, tzinfo=UTC)
+    if not start < when <= datetime.now(UTC):
+        raise ConfigurationError("--tmax must be in the past, after launch")
+    return when
+
+
 def _check_position(ra: float | None, dec: float | None) -> None:
     if (ra is None) != (dec is None):
         raise ConfigurationError("Give both --ra and --dec, or neither")
     if ra is not None and dec is not None:
         if not (0 <= ra < 360 and -90 <= dec <= 90):
             raise ConfigurationError("RA or Dec out of range")
+
+
+def _new_run(args: argparse.Namespace) -> tuple[RunRequest, Path]:
+    source = normalise_name(" ".join(args.source))
+    _check_position(args.ra, args.dec)
+    settings = load_settings(args.settings)
+    tmin, tmax = time_window(settings.window_days, parse_tmax(args.tmax))
+    request = RunRequest(source, tmin, tmax, args.ra, args.dec, settings, args.redshift)
+    return request, create_run_dir(args.output, request)
 
 
 def main(argv: list[str] | None = None) -> int:
