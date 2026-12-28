@@ -92,3 +92,16 @@ def analyse_photons(gta: Any, target: str, settings: Settings, stages: Path) -> 
         "counts_associated": n_target.tolist(),
         "most_energetic": most_energetic(chosen, target),
     }
+
+
+def save_photons(directory: Path, result: dict) -> None:
+    """Write the numbers as a CSV table of the two histograms."""
+    edges = result["edges_mev"]
+    Table(
+        {
+            "e_min_mev": edges[:-1],
+            "e_max_mev": edges[1:],
+            "n_all": result["counts_all"],
+            "n_associated": result["counts_associated"],
+        }
+    ).write(directory / "histograms.csv", format="ascii.csv", overwrite=True)
