@@ -2,10 +2,15 @@
 
 import re
 from dataclasses import dataclass
+from datetime import datetime
 from importlib.util import find_spec
 from pathlib import Path
 
+import astropy.units as u
+import numpy as np
+from astropy.coordinates import SkyCoord, get_body
 from astropy.io import fits
+from astropy.time import Time
 
 from .exceptions import CatalogError, SourceNameError
 
@@ -61,3 +66,26 @@ def lookup_source(catalog: Path, name: str) -> CatalogSource:
     except (OSError, KeyError) as exc:
         raise CatalogError(f"Cannot read {catalog}: {exc}") from exc
     raise CatalogError(f"{name} is not in {catalog}")
+
+
+def bodies_in_roi(
+    tmin: datetime, tmax: datetime, centre: SkyCoord, radius: float
+) -> list[str]:
+    """Warn if the Sun or Moon, absent from the model, crossed the ROI.
+
+    Positions are geocentric; for the Moon they can be off by about 1 deg.
+    """
+    hours = (tmax - tmin).total_seconds() / 3600
+    times = Time(tmin) + np.arange(0, hours + 1, 0.5) * u.hour
+    messages = []
+    for name in ("sun", "moon"):
+        body = get_body(name, times)
+        separation = SkyCoord(body.ra, body.dec).separation(centre).deg
+        inside = int((separation <= radius).sum()) / 2
+        if inside:
+            messages.append(
+                f"The {name.title()} was within {radius:g} deg of the ROI "
+                f"centre for about {inside} h (closest "
+                f"{separation.min():.1f} deg) and is not in the model"
+            )
+    return messages

@@ -1,13 +1,16 @@
 """Run directories and run metadata."""
 
 import json
-from dataclasses import asdict
+from dataclasses import asdict, fields
+from datetime import datetime
 from pathlib import Path
 
 import yaml
 
 from .. import __version__
+from ..exceptions import ConfigurationError
 from ..request import RunRequest
+from ..settings import Settings
 
 SUBDIRS = ("data", "config", "stages", "sed", "photons", "figures", "logs")
 
@@ -39,3 +42,24 @@ def write_json(path: Path, content: dict) -> None:
 def write_yaml(path: Path, content: dict) -> None:
     """Write a YAML configuration, keeping the order of the sections."""
     path.write_text(yaml.safe_dump(content, sort_keys=False))
+
+
+def load_request(run_dir: Path) -> RunRequest:
+    """Rebuild the request of an existing run from its run.json."""
+    try:
+        record = json.loads((run_dir / "run.json").read_text())
+        known = {f.name for f in fields(Settings)}
+        settings = Settings(
+            **{k: v for k, v in record["settings"].items() if k in known}
+        )
+        return RunRequest(
+            record["source"],
+            datetime.fromisoformat(record["tmin"]),
+            datetime.fromisoformat(record["tmax"]),
+            record["ra"],
+            record["dec"],
+            settings,
+            record.get("redshift"),
+        )
+    except (OSError, KeyError, ValueError) as exc:
+        raise ConfigurationError(f"Not a run folder: {run_dir}") from exc
