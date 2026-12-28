@@ -77,3 +77,26 @@ def plot_sed(points: list[dict], title: str, directory: Path, tau_max: float) ->
     for extension in ("png", "pdf"):
         figure.savefig(directory / f"sed.{extension}", dpi=300)
     plt.close(figure)
+
+
+def plot_histogram(
+    edges: list[float], counts: list[int], title: str, path: Path
+) -> None:
+    """Save a photon energy histogram; ``path`` has no extension."""
+    figure, axis = plt.subplots(figsize=(6.5, 4.5))
+    axis.stairs(counts, edges, color="black", linewidth=1.5)
+    axis.set(
+        xscale="log",
+        title=title,
+        xlabel="Reconstructed energy [MeV]",
+        ylabel="Photons per bin",
+    )
+    if sum(counts):
+        axis.set_yscale("log")
+        axis.set_ylim(bottom=0.5)
+    else:
+        axis.text(0.5, 0.5, "No photons", transform=axis.transAxes, ha="center")
+    figure.tight_layout()
+    for extension in ("png", "pdf"):
+        figure.savefig(f"{path}.{extension}", dpi=300)
+    plt.close(figure)
