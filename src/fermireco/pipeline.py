@@ -4,10 +4,15 @@ import json
 import logging
 import os
 import shutil
+import sys
+from dataclasses import asdict
 from datetime import datetime
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any
 
+from . import __version__
+from .exceptions import ConfigurationError
 from .io.fermi.products import coverage, merge_spacecraft
 from .io.fermi.weekly import fetch_weeks, mission_weeks
 from .io.writer import write_json, write_yaml
@@ -21,7 +26,7 @@ from .reconstruction.reconstructor import run_setup
 from .reconstruction.sed import build_points, compute_sed, save_sed
 from .request import RunRequest
 from .settings import Settings
-from .sources import default_catalog, lookup_source
+from .sources import bodies_in_roi, default_catalog, lookup_source
 from .timeutils import utc_to_met
 
 log = logging.getLogger(__name__)
@@ -104,6 +109,102 @@ def make_photons(gta: Any, target: str, settings: Settings, run_dir: Path) -> No
     path = run_dir / "results.json"
     content = json.loads(path.read_text())
     write_json(path, content | {"photons": result})
+
+
+def _software() -> dict:
+    """Versions of the tools that produced the numbers."""
+    found: dict[str, str | None] = {}
+    for name in ("fermipy", "ebltable"):
+        try:
+            found[name] = version(name)
+        except PackageNotFoundError:
+            found[name] = None
+    records = Path(sys.prefix, "conda-meta").glob("fermitools-[0-9]*.json")
+    found["fermitools"] = next(
+        (json.loads(r.read_text())["version"] for r in records), None
+    )
+    return found
+
+
+def _metadata(gta: Any, run_dir: Path, request: RunRequest) -> dict:
+    data = run_dir / "data.json"
+    warnings = bodies_in_roi(
+        request.tmin, request.tmax, gta.roi.skydir, request.settings.roi_radius
+    )
+    for message in warnings:
+        log.warning(message)
+    return {
+        "source": request.source,
+        "package_version": __version__,
+        "software": _software(),
+        "window": {"tmin": request.tmin.isoformat(), "tmax": request.tmax.isoformat()},
+        "position_override": {"ra": request.ra, "dec": request.dec},
+        "redshift": request.redshift,
+        "settings": asdict(request.settings),
+        "coverage": (
+            json.loads(data.read_text())["coverage"] if data.exists() else None
+        ),
+        "warnings": warnings,
+    }
+
+
+def fit_target(gta: Any, run_dir: Path, request: RunRequest) -> dict:
+    """Fit, extract the target's parameters and save the final model."""
+    fit = run_fit(
+        gta,
+        request.source,
+        request.settings,
+        lambda name, record: write_json(run_dir / "stages" / f"{name}.json", record),
+    )
+    write_json(run_dir / "stages" / "fit_summary.json", fit)
+    log.info("Final TS of %s: %.1f", request.source, fit["target_ts"])
+    target = extract_parameters(
+        gta, request.source, fit["target_ts"], request.settings.ts_detection
+    )
+    gta.write_roi("final")
+    return {"fit": fit["stages"], "target": target}
+
+
+def analyse(
+    gta: Any, run_dir: Path, request: RunRequest, start: str = "fit"
+) -> list[str]:
+    """Run the steps from ``start`` on and return the names of failed ones.
+
+    results.json is rewritten after every step. A failed fit stops the run;
+    a failed SED does not prevent the photon analysis, and vice versa.
+    """
+    path = run_dir / "results.json"
+    results = json.loads(path.read_text()) if path.exists() else {}
+    if start != "fit" and "target" not in results:
+        raise ConfigurationError("This run has no fit; use --from fit")
+    results["metadata"] = _metadata(gta, run_dir, request)
+    if start == "fit":
+        results = {"metadata": results["metadata"], **fit_target(gta, run_dir, request)}
+    errors = results.setdefault("errors", {})
+    write_json(path, results)
+
+    detected = results["target"]["classification"] == "detection"
+    steps = {
+        "sed": lambda: make_sed(
+            gta, request.source, detected, request.redshift, request.settings, run_dir
+        ),
+        "photons": lambda: make_photons(gta, request.source, request.settings, run_dir),
+    }
+    if start == "photons":
+        del steps["sed"]
+    for name, step in steps.items():
+        results.pop(name, None)
+        errors.pop(name, None)
+        if name == "photons" and start != "photons":
+            gta.load_roi("final")
+        try:
+            results[name] = step()
+        except Exception as exc:
+            log.error("The %s step failed: %s", name, exc)
+            log.debug("Details", exc_info=True)
+            errors[name] = str(exc)
+        write_json(path, results)
+    return list(errors)
 
 
 def run(
