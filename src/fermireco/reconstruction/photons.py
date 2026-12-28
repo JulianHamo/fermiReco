@@ -9,6 +9,7 @@ from astropy.coordinates import SkyCoord
 from astropy.io import Table
 
 from ..exceptions import AnalysisError
+from ..settings import Settings
 
 log = logging.getLogger(__name__)
 
@@ -31,3 +32,14 @@ def associated(events: Table, target: str, threshold: float) -> Table:
     if target not in events.colnames:
         raise AnalysisError(f"gtsrcprob wrote no column for {target}")
     return events[np.asarray(events[target]) > threshold]
+
+
+def histogram(
+    energies: np.ndarray, settings: Settings
+) -> tuple[np.ndarray, np.ndarray]:
+    """Counts in logarithmic energy bins between emin and emax (MeV)."""
+    decades = np.log10(settings.emax / settings.emin)
+    n_bins = round(decades * settings.photon_bins_per_decade)
+    edges = np.geomspace(settings.emin, settings.emax, n_bins + 1)
+    counts, _ = np.histogram(np.asarray(energies), bins=edges)
+    return edges, counts
