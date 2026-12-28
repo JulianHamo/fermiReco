@@ -37,6 +37,8 @@ class Settings:
     optimizer_stage_a: str = "NEWMINUIT"
     run_stage_a: bool = False
     ebl_plot_tau_max = 4.0
+    srcprob_min: float = 0.95
+    photon_bins_per_decade: int = 4
 
     def __post_init__(self) -> None:
         if not 0 < self.emin < self.emax:
