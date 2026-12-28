@@ -7,7 +7,7 @@ from typing import Any
 import astropy.units as u
 import numpy as np
 from astropy.coordinates import SkyCoord
-from astropy.io import Table
+from astropy.table import Table
 
 from ..exceptions import AnalysisError
 from ..settings import Settings
