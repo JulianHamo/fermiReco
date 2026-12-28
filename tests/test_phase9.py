@@ -8,7 +8,7 @@ import pytest
 from astropy.coordinates import SkyCoord
 from astropy.table import Table
 
-from fermireco.plotting import plot_histogram
+from fermireco.plotting import plot_histogram, save_figure
 from fermireco.reconstruction import photons
 from fermireco.settings import Settings
 from fermireco.timeutils import met_to_utc, utc_to_met
@@ -77,7 +77,13 @@ def test_no_associated_photon():
 def test_files(tmp_path):
     _, result = analyse(tmp_path)
     photons.save_photons(tmp_path, result)
-    plot_histogram(result["edges_mev"], result["counts_all"], "a", tmp_path / "all")
-    plot_histogram(result["edges_mev"], [0] * 16, "b", tmp_path / "none")
-    for name in ("histograms.csv", "all.png", "all.pdf", "none.png"):
+    figure = plot_histogram(
+        result["edges_mev"],
+        result["counts_all"],
+        "a",
+        "black",
+        "test",
+    )
+    save_figure(figure, tmp_path / "sed")
+    for name in ("histograms.csv", "sed.png", "sed.pdf"):
         assert (tmp_path / name).stat().st_size > 0

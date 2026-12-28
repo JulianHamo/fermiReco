@@ -58,9 +58,17 @@ def _draw(
             )
 
 
-def plot_sed(points: list[dict], title: str, directory: Path, tau_max: float) -> None:
-    """Save the SED as PNG and PDF."""
-    figure, axis = plt.subplots(figsize=(6.5, 4.5))
+def plot_sed(
+    points: list[dict],
+    title: str,
+    tau_max: float,
+    figure: Any | None = None,
+) -> Any:
+    """Plot the SED."""
+    if figure is None:
+        figure, axis = plt.subplots(figsize=(6.5, 4.5))
+    else:
+        axis = figure.gca()
     _draw(axis, points, "", "Observed", "black", True)
     corrected = [p for p in points if p.get("tau") is not None and p["tau"] <= tau_max]
     _draw(axis, corrected, "_int", "EBL corrected", "tab:red", False)
@@ -74,29 +82,42 @@ def plot_sed(points: list[dict], title: str, directory: Path, tau_max: float) ->
     if axis.get_legend_handles_labels()[0]:
         axis.legend(frameon=False, fontsize="small")
     figure.tight_layout()
-    for extension in ("png", "pdf"):
-        figure.savefig(directory / f"sed.{extension}", dpi=300)
-    plt.close(figure)
+    return figure
 
 
 def plot_histogram(
-    edges: list[float], counts: list[int], title: str, path: Path
-) -> None:
-    """Save a photon energy histogram; ``path`` has no extension."""
-    figure, axis = plt.subplots(figsize=(6.5, 4.5))
-    axis.stairs(counts, edges, color="black", linewidth=1.5)
+    edges: list[float],
+    counts: list[int],
+    title: str,
+    color: str,
+    label: str,
+    figure: Any = None,
+) -> Any:
+    """Plot a photon energy histogram."""
+    if figure is None:
+        figure, axis = plt.subplots(figsize=(6.5, 4.5))
+    else:
+        axis = figure.gca()
+    axis.stairs(counts, edges, color=color, label=label, linewidth=1.5)
     axis.set(
         xscale="log",
         title=title,
         xlabel="Reconstructed energy [MeV]",
         ylabel="Photons per bin",
     )
+    axis.legend(loc="upper right")
     if sum(counts):
         axis.set_yscale("log")
         axis.set_ylim(bottom=0.5)
     else:
-        axis.text(0.5, 0.5, "No photons", transform=axis.transAxes, ha="center")
+        axis.text(0.85, 0.75, f"No {label}", transform=axis.transAxes, ha="center")
     figure.tight_layout()
-    for extension in ("png", "pdf"):
+    return figure
+
+
+def save_figure(
+    figure: Any, path: Path, extensions: tuple[str, ...] = ("png", "pdf")
+) -> None:
+    for extension in extensions:
         figure.savefig(f"{path}.{extension}", dpi=300)
     plt.close(figure)

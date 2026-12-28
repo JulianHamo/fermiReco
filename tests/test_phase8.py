@@ -4,9 +4,9 @@ import json
 
 import numpy as np
 import pytest
-from fermireco.plotting import plot_sed
 
 from fermireco.main import main
+from fermireco.plotting import plot_sed, save_figure
 from fermireco.reconstruction import ebl, sed
 from fermireco.settings import Settings
 
@@ -64,7 +64,8 @@ def test_ebl_correction():
 def test_files(tmp_path):
     points = sed.build_points(raw_sed(), True, Settings(), 0.5, constant_tau)
     sed.save_sed(tmp_path, {"points": points})
-    plot_sed(points, "test", tmp_path, tau_max=4)
+    figure = plot_sed(points, "test", tau_max=4)
+    save_figure(figure, tmp_path / "sed")
     for name in ("sed.json", "sed.csv", "sed.png", "sed.pdf"):
         assert (tmp_path / name).stat().st_size > 0
     json.loads((tmp_path / "sed.json").read_text())

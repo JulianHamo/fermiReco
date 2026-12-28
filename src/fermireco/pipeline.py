@@ -11,7 +11,7 @@ from typing import Any
 from .io.fermi.products import coverage, merge_spacecraft
 from .io.fermi.weekly import fetch_weeks, mission_weeks
 from .io.writer import write_json, write_yaml
-from .plotting import plot_histogram, plot_sed
+from .plotting import plot_histogram, plot_sed, save_figure
 from .reconstruction.config import build_config
 from .reconstruction.ebl import optical_depth
 from .reconstruction.fitting import run_fit
@@ -79,20 +79,28 @@ def make_sed(
         run_dir / "sed",
         {"source": target, "detected": detected, "ebl": ebl, "points": points},
     )
-    plot_sed(points, target, run_dir / "figures", settings.ebl_plot_tau_max)
+    figure = plot_sed(points, target, settings.ebl_plot_tau_max)
+    save_figure(figure, run_dir / "figures" / "sed")
 
 
 def make_photons(gta: Any, target: str, settings: Settings, run_dir: Path) -> None:
     """Histograms and the most energetic photon; adds to results.json."""
     result = analyse_photons(gta, target, settings, run_dir / "stages")
     save_photons(run_dir / "photons", result)
-    for key, label in (("all", "all photons"), ("associated", "target photons")):
-        plot_histogram(
+    figure = None
+    for key, color, label in (
+        ("all", "black", "all photons"),
+        ("associated", "green", "target photons"),
+    ):
+        figure = plot_histogram(
             result["edges_mev"],
             result[f"counts_{key}"],
-            f"{target}: {label}",
-            run_dir / "figures" / f"histogram_{key}",
+            target,
+            color,
+            label,
+            figure,
         )
+    save_figure(figure, run_dir / "figures" / "histogram_photon")
     path = run_dir / "results.json"
     content = json.loads(path.read_text())
     write_json(path, content | {"photons": result})
