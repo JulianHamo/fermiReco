@@ -1,5 +1,6 @@
 """High-level function to run main"""
 
+import json
 import logging
 import os
 import shutil
@@ -10,11 +11,12 @@ from typing import Any
 from .io.fermi.products import coverage, merge_spacecraft
 from .io.fermi.weekly import fetch_weeks, mission_weeks
 from .io.writer import write_json, write_yaml
-from .plotting import plot_sed
+from .plotting import plot_histogram, plot_sed
 from .reconstruction.config import build_config
 from .reconstruction.ebl import optical_depth
 from .reconstruction.fitting import run_fit
 from .reconstruction.parameters import extract_parameters
+from .reconstruction.photons import analyse_photons, save_photons
 from .reconstruction.reconstructor import run_setup
 from .reconstruction.sed import build_points, compute_sed, save_sed
 from .request import RunRequest
@@ -78,6 +80,22 @@ def make_sed(
         {"source": target, "detected": detected, "ebl": ebl, "points": points},
     )
     plot_sed(points, target, run_dir / "figures", settings.ebl_plot_tau_max)
+
+
+def make_photons(gta: Any, target: str, settings: Settings, run_dir: Path) -> None:
+    """Histograms and the most energetic photon; adds to results.json."""
+    result = analyse_photons(gta, target, settings, run_dir / "stages")
+    save_photons(run_dir / "photons", result)
+    for key, label in (("all", "all photons"), ("associated", "target photons")):
+        plot_histogram(
+            result["edges_mev"],
+            result[f"counts_{key}"],
+            f"{target}: {label}",
+            run_dir / "figures" / f"histogram_{key}",
+        )
+    path = run_dir / "results.json"
+    content = json.loads(path.read_text())
+    write_json(path, content | {"photons": result})
 
 
 def run(
