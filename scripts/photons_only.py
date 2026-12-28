@@ -1,4 +1,4 @@
-"""Run Phase 9 on an existing run that has results.json and a "final" model.
+"""Run photon estimation on an existing run that has results.json and a "final" model.
 
 Usage: python photons_only.py results/<source>/<timestamp>
 """
