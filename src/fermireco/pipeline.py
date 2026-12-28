@@ -5,7 +5,7 @@ import logging
 import os
 import shutil
 import sys
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import datetime
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
@@ -15,14 +15,14 @@ from . import __version__
 from .exceptions import ConfigurationError
 from .io.fermi.products import coverage, merge_spacecraft
 from .io.fermi.weekly import fetch_weeks, mission_weeks
-from .io.writer import write_json, write_yaml
+from .io.writer import load_request, write_json, write_yaml
 from .plotting import plot_histogram, plot_sed, save_figure
 from .reconstruction.config import build_config
 from .reconstruction.ebl import optical_depth
 from .reconstruction.fitting import run_fit
 from .reconstruction.parameters import extract_parameters
 from .reconstruction.photons import analyse_photons, save_photons
-from .reconstruction.reconstructor import run_setup
+from .reconstruction.reconstructor import create_analysis, run_setup
 from .reconstruction.sed import build_points, compute_sed, save_sed
 from .request import RunRequest
 from .settings import Settings
@@ -68,7 +68,7 @@ def make_sed(
     redshift: float | None,
     settings: Settings,
     run_dir: Path,
-) -> None:
+) -> dict:
     """Compute, save and plot the SED of the final model."""
     raw = compute_sed(gta, target, settings)
     tau = None if redshift is None else optical_depth(settings.ebl_model)
@@ -80,15 +80,14 @@ def make_sed(
     )
     if ebl is None:
         log.info("No redshift: no EBL correction")
-    save_sed(
-        run_dir / "sed",
-        {"source": target, "detected": detected, "ebl": ebl, "points": points},
-    )
+    result = {"source": target, "detected": detected, "ebl": ebl, "points": points}
+    save_sed(run_dir / "sed", result)
     figure = plot_sed(points, target, settings.ebl_plot_tau_max)
     save_figure(figure, run_dir / "figures" / "sed")
+    return result
 
 
-def make_photons(gta: Any, target: str, settings: Settings, run_dir: Path) -> None:
+def make_photons(gta: Any, target: str, settings: Settings, run_dir: Path) -> dict:
     """Histograms and the most energetic photon; adds to results.json."""
     result = analyse_photons(gta, target, settings, run_dir / "stages")
     save_photons(run_dir / "photons", result)
@@ -109,6 +108,7 @@ def make_photons(gta: Any, target: str, settings: Settings, run_dir: Path) -> No
     path = run_dir / "results.json"
     content = json.loads(path.read_text())
     write_json(path, content | {"photons": result})
+    return result
 
 
 def _software() -> dict:
@@ -207,13 +207,31 @@ def analyse(
     return list(errors)
 
 
+def rerun(
+    run_dir: Path, start: str = "fit", redshift: float | None = None
+) -> list[str]:
+    """Redo the analysis of an existing run without new data or setup."""
+    request = load_request(run_dir)
+    previous = run_dir / "results.json"
+    if redshift is None and request.redshift is None and previous.exists():
+        metadata = json.loads(previous.read_text()).get("metadata", {})
+        redshift = metadata.get("redshift")
+    if redshift is not None:
+        request = replace(request, redshift=redshift)
+    config = run_dir.resolve() / "config" / "config.yaml"
+    if start == "fit":
+        gta, _ = run_setup(config, request.source, request.settings.roi_radius)
+    else:
+        gta = create_analysis(config)
+        gta.setup()
+        gta.load_roi("final")
+    return analyse(gta, run_dir, request, start)
+
+
 def run(
-    request: RunRequest,
-    run_dir: Path,
-    cache: Path,
-    catalog: Path | None = None,
-) -> Path:
-    """Run the implemented steps and return the configuration path."""
+    request: RunRequest, run_dir: Path, cache: Path, catalog: Path | None = None
+) -> list[str]:
+    """Analyse from scratch and return the names of failed steps."""
     path = (catalog or default_catalog()).resolve()
     source = lookup_source(path, request.source)
 
@@ -235,6 +253,7 @@ def run(
     target = run_dir / "config" / "config.yaml"
     write_yaml(target, config)
     log.info("Configuration written to %s", target)
+
     gta, summary = run_setup(target, source.name, request.settings.roi_radius)
     write_json(run_dir / "stages" / "setup_summary.json", summary)
     log.info(
@@ -243,41 +262,4 @@ def run(
         summary["counts_predicted"],
     )
 
-    fit = run_fit(
-        gta,
-        source.name,
-        request.settings,
-        lambda name, record: write_json(run_dir / "stages" / f"{name}.json", record),
-    )
-    write_json(run_dir / "stages" / "fit_summary.json", fit)
-    log.info("Final TS of %s: %.1f", source.name, fit["target_ts"])
-
-    result = extract_parameters(
-        gta,
-        source.name,
-        fit["target_ts"],
-        request.settings.ts_detection,
-    )
-    gta.write_roi("final")
-    write_json(
-        run_dir / "results.json",
-        {
-            "window": {
-                "tmin": request.tmin.isoformat(),
-                "tmax": request.tmax.isoformat(),
-            },
-            "coverage": data["coverage"],
-            "fit": fit["stages"],
-            "target": result,
-        },
-    )
-    make_sed(
-        gta,
-        source.name,
-        result["classification"] == "detection",
-        request.redshift,
-        request.settings,
-        run_dir,
-    )
-    make_photons(gta, source.name, request.settings, run_dir)
-    return target
+    return analyse(gta, run_dir, request)
