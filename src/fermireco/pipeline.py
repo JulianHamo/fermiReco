@@ -170,4 +170,5 @@ def run(
         request.settings,
         run_dir,
     )
+    make_photons(gta, source.name, request.settings, run_dir)
     return target
