@@ -2,6 +2,7 @@
 
 import logging
 from pathlib import Path
+from typing import Any
 
 import astropy.units as u
 import numpy as np
@@ -58,4 +59,36 @@ def most_energetic(events: Table, target: str) -> dict | None:
         "time_utc": met_to_utc(float(event["TIME"])),
         "ra": float(event["RA"]),
         "dec": float(event["DEC"]),
+    }
+
+
+def analyse_photons(gta: Any, target: str, settings: Settings, stages: Path) -> dict:
+    """Run gtsrcprob with the final model and summarise the photons."""
+    try:
+        gta.compute_srcprob(xmlfile="final", overwrite=True)
+    except Exception as exc:
+        raise AnalysisError(f"gtsrcprob failed: {exc}") from exc
+
+    centre = gta.roi.skydir
+    every = within(read_events(stages / "ft1_00.fits"), centre, settings.roi_radius)
+    scored = within(
+        read_events(stages / "ft1_srcprob_00.fits"), centre, settings.roi_radius
+    )
+    chosen = associated(scored, target, settings.srcprob_min)
+    edges, n_all = histogram(every["ENERGY"], settings)
+    _, n_target = histogram(chosen["ENERGY"], settings)
+    log.info(
+        "%d photons in the ROI, %d associated with the target",
+        len(every),
+        len(chosen),
+    )
+    return {
+        "radius_deg": settings.roi_radius,
+        "probability_threshold": settings.srcprob_min,
+        "n_photons": len(every),
+        "n_associated": len(chosen),
+        "edges_mev": edges.tolist(),
+        "counts_all": n_all.tolist(),
+        "counts_associated": n_target.tolist(),
+        "most_energetic": most_energetic(chosen, target),
     }
