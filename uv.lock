@@ -556,6 +556,20 @@ wheels = [
 ]
 
 [[package]]
+name = "ebltable"
+version = "0.6.4"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "astropy" },
+    { name = "numpy" },
+    { name = "scipy" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/b4/67/2859cc4e9e87a4018e5f3ad0de3250f5ba0977bde845feee471a7b632bd5/ebltable-0.6.4.tar.gz", hash = "sha256:59358cd66c92e6adc8b4ef9be068b881b3ff644943d01d7e7a41b2f2e349d7fa", size = 9534293, upload-time = "2026-06-04T16:39:43.28Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/2b/e8/6dff3be24319ac14f9319edf2a137c9210ababa1b6567e19707c3278bb2c/ebltable-0.6.4-py3-none-any.whl", hash = "sha256:b14065a0e95d7f312ec2234cdba080afb950ec39f854d6cac1c76f2162ec004c", size = 9442852, upload-time = "2026-06-04T16:39:40.744Z" },
+]
+
+[[package]]
 name = "fermipy"
 version = "1.5.0"
 source = { registry = "https://pypi.org/simple" }
@@ -578,9 +592,11 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "astropy" },
+    { name = "ebltable" },
     { name = "fermipy" },
     { name = "gammapy" },
     { name = "healpy" },
+    { name = "matplotlib" },
     { name = "numpy" },
     { name = "scipy" },
 ]
@@ -601,9 +617,11 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "astropy" },
+    { name = "ebltable" },
     { name = "fermipy" },
     { name = "gammapy" },
     { name = "healpy" },
+    { name = "matplotlib" },
     { name = "numpy" },
     { name = "scipy" },
 ]
