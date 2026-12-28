@@ -3,7 +3,12 @@
 import logging
 from pathlib import Path
 
+import astropy.units as u
+import numpy as np
+from astropy.coordinates import SkyCoord
 from astropy.io import Table
+
+from ..exceptions import AnalysisError
 
 log = logging.getLogger(__name__)
 
@@ -11,3 +16,18 @@ log = logging.getLogger(__name__)
 def read_events(path: Path) -> Table:
     """Read the EVENTS table of an event file."""
     return Table.read(path, hdu="EVENTS")
+
+
+def within(events: Table, centre: SkyCoord, radius: float) -> Table:
+    """Keep the events within ``radius`` degrees of the centre."""
+    positions = SkyCoord(
+        np.asarray(events["RA"]) * u.deg, np.asarray(events["DEC"]) * u.deg
+    )
+    return events[positions.separation(centre).deg <= radius]
+
+
+def associated(events: Table, target: str, threshold: float) -> Table:
+    """Events whose probability of coming from the target exceeds it."""
+    if target not in events.colnames:
+        raise AnalysisError(f"gtsrcprob wrote no column for {target}")
+    return events[np.asarray(events[target]) > threshold]
