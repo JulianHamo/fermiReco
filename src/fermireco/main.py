@@ -58,7 +58,7 @@ def build_parser() -> argparse.ArgumentParser:
     observe.add_argument("--max-sun-altitude", type=float, default=-18.0)
     observe.add_argument("--min-moon-separation", type=float, default=0.0)
     observe.add_argument("--max-moon-illumination", type=float, default=1.0)
-    observe.add_argument("--output", type=Path, default=Path("observability"))
+    observe.add_argument("--output", type=Path, default=Path("results"))
 
     for command in (analyze, again):
         command.add_argument(

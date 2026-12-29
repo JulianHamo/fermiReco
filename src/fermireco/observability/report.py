@@ -1,6 +1,7 @@
 """Run one observability check and write its products."""
 
 import json
+import logging
 from dataclasses import asdict
 from datetime import date
 from pathlib import Path
@@ -8,9 +9,14 @@ from pathlib import Path
 from astropy import units as u
 from astropy.coordinates import EarthLocation, SkyCoord
 
+from ..exceptions import SourceNameError
+from ..io.writer import slug
 from ..plotting import save_figure
+from ..sources import normalise_name
 from .observability import Criteria, compute_night, current_night, summarise
 from .plots import plot_observability
+
+log = logging.getLogger(__name__)
 
 
 def _observatory_to_dict(site: EarthLocation) -> dict:
@@ -50,7 +56,12 @@ def check_observability(
         "criteria": asdict(criteria),
         **summarise(night, criteria),
     }
-    folder = output / label.replace(" ", "_") / f"{evening}_{site.info.name}"
+    try:
+        formatted_label = slug(normalise_name(label))
+    except SourceNameError as exc:
+        log.warning(f"{label} not formattable, using as such: {exc}")
+        formatted_label = label.replace(" ", "_")
+    folder = output / formatted_label / f"{evening}_{site.info.name}"
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "observability.json").write_text(json.dumps(report, indent=2))
     figure = plot_observability(

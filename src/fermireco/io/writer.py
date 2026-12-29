@@ -23,7 +23,7 @@ def slug(name: str) -> str:
 def create_run_dir(root: Path, request: RunRequest) -> Path:
     """Create a new, never-overwritten directory and record the request."""
     stamp = request.tmax.strftime("%Y%m%dT%H%M%SZ")
-    parent = root / slug(request.source)
+    parent = root / slug(request.source) / "runs"
     run_dir, number = parent / stamp, 1
     while run_dir.exists():
         number += 1
