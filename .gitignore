@@ -98,23 +98,18 @@ desktop.ini
 # Scientific data and outputs
 # =========================
 
-# Uncomment if you generate these files locally:
-# *.fits
-# *.fit
-# *.fts
-# *.h5
-# *.hdf5
-# *.parquet
-# *.root
-# *.npy
-# *.npz
-
 # Common output directories
 results/
 outputs/
 figures/
 data/
 stages/
+
+# =========================
+# Example notebook outputs
+# =========================
+
+notebooks/outputs
 
 # =========================
 # Environment variables / secrets
