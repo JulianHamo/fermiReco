@@ -6,8 +6,15 @@ from zoneinfo import ZoneInfo
 
 import astropy.units as u
 import numpy as np
-from astropy.coordinates import EarthLocation, GeocentricTrueEcliptic, get_body
+from astropy.coordinates import (
+    AltAz,
+    EarthLocation,
+    GeocentricTrueEcliptic,
+    SkyCoord,
+    get_body,
+)
 from astropy.time import Time
+from astropy.utils import iers
 
 # name: the Sun is below this altitude (degrees); ordered light to dark
 NIGHT_LIMITS = {
@@ -17,6 +24,17 @@ NIGHT_LIMITS = {
     "nautical": -12.0,
     "astronomical": -18.0,
 }
+
+
+@dataclass(frozen=True)
+class Criteria:
+    """What "observable" means."""
+
+    min_elevation: float = 30.0
+    max_sun_altitude: float = -18.0
+    min_hours: float = 1.0
+    min_moon_separation: float = 0.0
+    max_moon_illumination: float = 1.0
 
 
 @dataclass(frozen=True)
@@ -73,6 +91,57 @@ def moon_state(when: Time) -> tuple[float, str]:
         "crescent" if fraction < 0.45 else "gibbous" if fraction > 0.55 else "quarter"
     )
     return fraction, f"{'waxing' if age < 180 else 'waning'} {shape}"
+
+
+def compute_night(
+    target: SkyCoord,
+    site: EarthLocation,
+    evening: date,
+    criteria: Criteria,
+    step_minutes: int = 2,
+) -> Night:
+    """Sample the night that starts on the evening of ``evening``."""
+    zone = ZoneInfo(site.info.meta["timezone"])
+    noon = datetime(
+        evening.year, evening.month, evening.day, 12, tzinfo=zone
+    ).astimezone(UTC)
+    utc = [noon + timedelta(minutes=m) for m in range(0, 24 * 60 + 1, step_minutes)]
+    with (
+        iers.conf.set_temp("auto_download", False),
+        iers.conf.set_temp("iers_degraded_accuracy", "ignore"),
+    ):
+        times = Time([t.replace(tzinfo=None) for t in utc], scale="utc")
+        frame = AltAz(obstime=times, location=site)
+        source = target.transform_to(frame)
+        sun = get_body("sun", times, site).transform_to(frame)
+        moon = get_body("moon", times, site).transform_to(frame)
+        separation = (
+            SkyCoord(moon.az, moon.alt).separation(SkyCoord(source.az, source.alt)).deg
+        )
+        fraction, phase = moon_state(times[len(times) // 2])
+    altitude = source.alt.deg
+    sun_altitude, moon_altitude = sun.alt.deg, moon.alt.deg
+    moon_up = moon_altitude > 0
+    good = (
+        (altitude >= criteria.min_elevation)
+        & (sun_altitude < criteria.max_sun_altitude)
+        & ~(moon_up & (separation < criteria.min_moon_separation))
+    )
+    if fraction > criteria.max_moon_illumination:
+        good &= ~moon_up
+    return Night(
+        [t.astimezone(zone) for t in utc],
+        altitude,
+        source.az.deg,
+        sun_altitude,
+        moon_altitude,
+        moon.az.deg,
+        separation,
+        fraction,
+        phase,
+        good,
+        step_minutes / 60,
+    )
 
 
 def intervals(night: Night) -> list[tuple[datetime, datetime]]:
