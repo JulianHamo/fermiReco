@@ -1,6 +1,7 @@
 """The observability figure: elevation against time, and the sky view."""
 
-from datetime import UTC
+from datetime import UTC, tzinfo
+from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -8,6 +9,7 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.dates as mdates  # noqa: E402
+import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 
 from .observability import Criteria, Night, classify, intervals  # noqa: E402
@@ -25,6 +27,15 @@ TRACKS = {
     "nautical": "#7b2cbf",
     "astronomical": "#06184d",
 }
+
+
+def get_zone(tz: tzinfo | None) -> ZoneInfo:
+    """Transform abstract tzinfo into ZoneInfo. If tz is None, assume UTC."""
+    if tz is None:
+        return ZoneInfo("UTC")
+    if isinstance(tz, ZoneInfo):
+        return tz
+    raise TypeError(f"Expected ZoneInfo or NoneType, got {type(tz).__name__}")
 
 
 def _elevation_panel(
@@ -151,3 +162,25 @@ def _sky_panel(axis: Any, night: Night, criteria: Criteria) -> None:
         frameon=False,
         fontsize=8,
     )
+
+
+def plot_observability(
+    night: Night, summary: dict, criteria: Criteria, title: str, directory: Path
+) -> matplotlib.figure.Figure:
+    """Save the two panels as PNG and PDF."""
+    zone = get_zone(night.local[0].tzinfo)
+    figure = plt.figure(figsize=(13, 5.8), layout="constrained")
+    grid = figure.add_gridspec(1, 2, width_ratios=(1.7, 1))
+    left = figure.add_subplot(grid[0])
+    _elevation_panel(left, night, summary, criteria, zone)
+    left.legend(
+        loc="upper center",
+        bbox_to_anchor=(0.5, -0.12),
+        ncols=4,
+        frameon=False,
+        fontsize=8,
+    )
+    _sky_panel(figure.add_subplot(grid[1], projection="polar"), night, criteria)
+    verdict = summary["observable"].upper()
+    figure.suptitle(f"{title}\nObservable: {verdict} ({summary['hours']:.1f} h)")
+    return figure
