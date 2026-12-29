@@ -59,6 +59,7 @@ def build_parser() -> argparse.ArgumentParser:
     observe.add_argument("--min-moon-separation", type=float, default=0.0)
     observe.add_argument("--max-moon-illumination", type=float, default=1.0)
     observe.add_argument("--output", type=Path, default=Path("results"))
+    observe.add_argument("--catalog", type=Path, help="other 4FGL file")
 
     for command in (analyze, again):
         command.add_argument(
@@ -109,7 +110,8 @@ def _observe(args: argparse.Namespace) -> int:
         )
         label, ra, dec = " ".join(args.source), args.ra, args.dec
         if ra is None:
-            source = lookup_source(default_catalog(), normalise_name(label))
+            path = (args.catalog or default_catalog()).resolve()
+            source = lookup_source(path, normalise_name(label))
             label, ra, dec = source.name, source.ra, source.dec
         criteria = Criteria(
             args.min_elevation,
