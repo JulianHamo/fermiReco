@@ -1,5 +1,6 @@
 """Can a position be observed from a site during one night?"""
 
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -16,6 +17,23 @@ NIGHT_LIMITS = {
     "nautical": -12.0,
     "astronomical": -18.0,
 }
+
+
+@dataclass(frozen=True)
+class Night:
+    """Sampled sky positions from local noon to the next local noon."""
+
+    local: list[datetime]
+    altitude: np.ndarray
+    azimuth: np.ndarray
+    sun_altitude: np.ndarray
+    moon_altitude: np.ndarray
+    moon_azimuth: np.ndarray
+    moon_separation: np.ndarray
+    moon_illumination: float
+    moon_phase: str
+    good: np.ndarray
+    step_hours: float
 
 
 def current_night(site: EarthLocation, now: datetime | None = None) -> date:
@@ -55,3 +73,14 @@ def moon_state(when: Time) -> tuple[float, str]:
         "crescent" if fraction < 0.45 else "gibbous" if fraction > 0.55 else "quarter"
     )
     return fraction, f"{'waxing' if age < 180 else 'waning'} {shape}"
+
+
+def intervals(night: Night) -> list[tuple[datetime, datetime]]:
+    """Continuous stretches that satisfy the criteria."""
+    edges = np.diff(np.concatenate(([0], night.good.astype(int), [0])))
+    starts, ends = np.where(edges == 1)[0], np.where(edges == -1)[0] - 1
+    n = min(len(starts), len(ends))
+    return [
+        (night.local[i], night.local[j])
+        for i, j in zip(starts[:n], ends[:n], strict=True)
+    ]
