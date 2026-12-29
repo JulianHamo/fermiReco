@@ -101,3 +101,53 @@ def _elevation_panel(
         fontsize=9,
         bbox={"facecolor": "white", "alpha": 0.9},
     )
+
+
+def _sky_panel(axis: Any, night: Night, criteria: Criteria) -> None:
+    """Zenith at the centre, North up, East to the left (looking up)."""
+    axis.set_theta_zero_location("N")
+    theta = np.radians(night.azimuth)
+    radius = np.where(night.altitude >= 0, 90 - night.altitude, np.nan)
+    kind = classify(night.sun_altitude)
+    for name, color in TRACKS.items():
+        here = kind == name
+        here[1:] |= here[:-1]
+        axis.plot(
+            theta, np.where(here, radius, np.nan), color=color, linewidth=3, label=name
+        )
+    moon = np.where(night.moon_altitude >= 0, 90 - night.moon_altitude, np.nan)
+    axis.plot(
+        np.radians(night.moon_azimuth),
+        moon,
+        color="grey",
+        linestyle="--",
+        linewidth=1,
+        label="Moon",
+    )
+    for index, when in enumerate(night.local[:-1]):
+        if when.minute == 0 and when.hour % 2 == 0 and night.altitude[index] > 0:
+            axis.plot(theta[index], radius[index], "k.", markersize=5)
+            axis.annotate(
+                f"{when:%H}h",
+                (theta[index], radius[index]),
+                fontsize=8,
+                xytext=(4, 4),
+                textcoords="offset points",
+            )
+    axis.plot(
+        np.linspace(0, 2 * np.pi, 200),
+        np.full(200, 90 - criteria.min_elevation),
+        color="crimson",
+        linestyle=":",
+        linewidth=1,
+    )
+    axis.set_ylim(0, 90)
+    axis.set_yticks([30, 60, 90], ["60°", "30°", "0°"])
+    axis.set_xticks(np.radians([0, 90, 180, 270]), ["N", "E", "S", "W"])
+    axis.legend(
+        loc="upper center",
+        bbox_to_anchor=(0.5, -0.07),
+        ncols=3,
+        frameon=False,
+        fontsize=8,
+    )
