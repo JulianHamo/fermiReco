@@ -153,3 +153,42 @@ def intervals(night: Night) -> list[tuple[datetime, datetime]]:
         (night.local[i], night.local[j])
         for i, j in zip(starts[:n], ends[:n], strict=True)
     ]
+
+
+def summarise(night: Night, criteria: Criteria) -> dict:
+    """The verdict and the numbers behind it, ready for JSON."""
+    hours = float(night.good.sum() * night.step_hours)
+    observable = hours >= criteria.min_hours
+    dark = night.sun_altitude < criteria.max_sun_altitude
+    highest = float(night.altitude[dark].max()) if dark.any() else None
+    chosen = night.good if night.good.any() else dark
+    moon_up = chosen & (night.moon_altitude > 0)
+    if observable:
+        reason = None
+    elif highest is None:
+        reason = "the sky never gets dark enough"
+    elif highest < criteria.min_elevation:
+        reason = f"the source stays below {criteria.min_elevation:g} deg"
+    else:
+        reason = f"only {hours:.1f} h satisfy the criteria"
+    return {
+        "observable": "yes" if observable else "no",
+        "reason": reason,
+        "hours": round(hours, 2),
+        "intervals_local": [
+            [a.isoformat(), b.isoformat()] for a, b in intervals(night)
+        ],
+        "intervals_utc": [
+            [a.astimezone(UTC).isoformat(), b.astimezone(UTC).isoformat()]
+            for a, b in intervals(night)
+        ],
+        "max_elevation_dark": highest,
+        "moon": {
+            "illumination": night.moon_illumination,
+            "phase": night.moon_phase,
+            "hours_up_in_window": float(moon_up.sum() * night.step_hours),
+            "min_separation_when_up": (
+                float(night.moon_separation[moon_up].min()) if moon_up.any() else None
+            ),
+        },
+    }
