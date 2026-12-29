@@ -3,16 +3,18 @@
 import argparse
 import logging
 import sys
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 from . import pipeline
 from .exceptions import ConfigurationError, FermiMonitorError
 from .io.writer import create_run_dir, load_request
 from .logging_setup import capture_console, setup_logging
+from .observability.observability import Criteria, get_observatory
+from .observability.report import check_observability
 from .request import RunRequest
 from .settings import load_settings
-from .sources import normalise_name
+from .sources import default_catalog, lookup_source, normalise_name
 from .timeutils import time_window
 
 log = logging.getLogger("fermireco.main")
@@ -38,6 +40,25 @@ def build_parser() -> argparse.ArgumentParser:
     again.add_argument(
         "--from", dest="start", default="fit", choices=("fit", "sed", "photons")
     )
+
+    observe = commands.add_parser("observe", help="is it observable tonight?")
+    observe.add_argument("source", nargs="*", help="4FGL name, or a label")
+    observe.add_argument("--ra", type=float)
+    observe.add_argument("--dec", type=float)
+    observe.add_argument("--observatory", default="Roque de los Muchachos")
+    observe.add_argument("--lat", type=float, default=None)
+    observe.add_argument("--lon", type=float, default=None, help="degrees east")
+    observe.add_argument("--height", type=float, default=0.0)
+    observe.add_argument("--timezone", default=None, help="e.g. Europe/Paris")
+    observe.add_argument(
+        "--date", type=date.fromisoformat, help="evening of the night, YYYY-MM-DD"
+    )
+    observe.add_argument("--min-elevation", type=float, default=30.0)
+    observe.add_argument("--min-hours", type=float, default=1.0)
+    observe.add_argument("--max-sun-altitude", type=float, default=-18.0)
+    observe.add_argument("--min-moon-separation", type=float, default=0.0)
+    observe.add_argument("--max-moon-illumination", type=float, default=1.0)
+    observe.add_argument("--output", type=Path, default=Path("observability"))
 
     for command in (analyze, again):
         command.add_argument(
@@ -80,9 +101,54 @@ def _new_run(args: argparse.Namespace) -> tuple[RunRequest, Path]:
     return request, create_run_dir(args.output, request)
 
 
+def _observe(args: argparse.Namespace) -> int:
+    try:
+        _check_position(args.ra, args.dec)
+        site = get_observatory(
+            args.observatory, args.lat, args.lon, args.height, args.timezone
+        )
+        label, ra, dec = " ".join(args.source), args.ra, args.dec
+        if ra is None:
+            source = lookup_source(default_catalog(), normalise_name(label))
+            label, ra, dec = source.name, source.ra, source.dec
+        criteria = Criteria(
+            args.min_elevation,
+            args.max_sun_altitude,
+            args.min_hours,
+            args.min_moon_separation,
+            args.max_moon_illumination,
+        )
+        report, folder = check_observability(
+            label or f"RA{ra:.3f}_Dec{dec:+.3f}",
+            ra,
+            dec,
+            site,
+            criteria,
+            args.output,
+            args.date,
+        )
+    except (FermiMonitorError, OSError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 2
+    print(f"Observable: {report['observable']}")
+    if report["reason"]:
+        print(f"Reason: {report['reason']}")
+    for start, end in report["intervals_local"]:
+        print(f"Window (local): {start[11:16]} to {end[11:16]}")
+    moon = report["moon"]
+    print(
+        f"Moon: {moon['phase']}, {100 * moon['illumination']:.0f}% lit, "
+        f"up for {moon['hours_up_in_window']:.1f} h of the window"
+    )
+    print(f"Written to {folder}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     """Run the CLI. Exit code: 0 success, 1 failure, 2 bad input."""
     args = build_parser().parse_args(argv)
+    if args.command == "observe":
+        return _observe(args)
     try:
         if args.redshift is not None and not 0 < args.redshift < 10:
             raise ConfigurationError("Redshift must be between 0 and 10")

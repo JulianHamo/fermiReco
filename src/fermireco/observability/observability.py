@@ -1,8 +1,9 @@
 """Can a position be observed from a site during one night?"""
 
+import logging
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
-from zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import astropy.units as u
 import numpy as np
@@ -11,10 +12,15 @@ from astropy.coordinates import (
     EarthLocation,
     GeocentricTrueEcliptic,
     SkyCoord,
+    UnknownSiteException,
     get_body,
 )
 from astropy.time import Time
 from astropy.utils import iers
+
+from ..exceptions import ConfigurationError
+
+log = logging.getLogger(__name__)
 
 # name: the Sun is below this altitude (degrees); ordered light to dark
 NIGHT_LIMITS = {
@@ -52,6 +58,42 @@ class Night:
     moon_phase: str
     good: np.ndarray
     step_hours: float
+
+
+def get_observatory(
+    name: str, lat: float | None, lon: float | None, height: float, timezone: str | None
+) -> EarthLocation:
+    """Retrieve EarthLocation from known observatory or one filled in from CLI."""
+    if lat is not None and lon is not None:
+        if not (-90 <= lat <= 90 and -180 <= lon <= 360):
+            raise ConfigurationError("Latitude or longitude out of range")
+        site = EarthLocation.from_geodetic(
+            lon=lon * u.deg, lat=lat * u.deg, height=height * u.m
+        )
+        site.info.name = name
+        if timezone is None:
+            timezone = "UTC"
+        else:
+            try:
+                ZoneInfo(timezone)
+            except (ZoneInfoNotFoundError, ValueError) as exc:
+                log.warning(f"Timezone not found, assuming UTC: {exc}")
+                timezone = "UTC"
+        site.info.meta["timezone"] = timezone
+    elif lat is None and lon is None:
+        try:
+            site = EarthLocation.of_site(name)
+        except UnknownSiteException as exc:
+            raise ConfigurationError(
+                "Unknown site name, "
+                "find either an available site of fill latitude and longitude fields."
+            ) from exc
+    else:
+        raise ConfigurationError(
+            "Both latitude and longitude must be filled in "
+            "to initialize a custom observatory."
+        )
+    return site
 
 
 def current_night(site: EarthLocation, now: datetime | None = None) -> date:
