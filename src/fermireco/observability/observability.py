@@ -3,8 +3,10 @@
 from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
+import astropy.units as u
 import numpy as np
-from astropy.coordinates import EarthLocation
+from astropy.coordinates import EarthLocation, GeocentricTrueEcliptic, get_body
+from astropy.time import Time
 
 # name: the Sun is below this altitude (degrees); ordered light to dark
 NIGHT_LIMITS = {
@@ -28,3 +30,28 @@ def classify(sun_altitude: np.ndarray) -> np.ndarray:
     for name, limit in list(NIGHT_LIMITS.items())[1:]:
         kind[sun_altitude < limit] = name
     return kind
+
+
+def moon_state(when: Time) -> tuple[float, str]:
+    """Illuminated fraction of the Moon and the name of its phase."""
+    sun, moon = get_body("sun", when), get_body("moon", when)
+    elongation = sun.separation(moon).rad
+    phase_angle = np.arctan2(
+        sun.distance.to_value(u.au) * np.sin(elongation),
+        moon.distance.to_value(u.au) - sun.distance.to_value(u.au) * np.cos(elongation),
+    )
+    fraction = float((1 + np.cos(phase_angle)) / 2)
+    frame = GeocentricTrueEcliptic(equinox=when)
+    age = (
+        (moon.transform_to(frame).lon - sun.transform_to(frame).lon)
+        .wrap_at(360 * u.deg)
+        .deg
+    )
+    if fraction < 0.02:
+        return fraction, "new Moon"
+    if fraction > 0.98:
+        return fraction, "full Moon"
+    shape = (
+        "crescent" if fraction < 0.45 else "gibbous" if fraction > 0.55 else "quarter"
+    )
+    return fraction, f"{'waxing' if age < 180 else 'waning'} {shape}"
