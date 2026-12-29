@@ -8,6 +8,7 @@ from pathlib import Path
 from astropy import units as u
 from astropy.coordinates import EarthLocation, SkyCoord
 
+from ..plotting import save_figure
 from .observability import Criteria, compute_night, current_night, summarise
 from .plots import plot_observability
 
@@ -52,11 +53,12 @@ def check_observability(
     folder = output / label.replace(" ", "_") / f"{evening}_{site.info.name}"
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "observability.json").write_text(json.dumps(report, indent=2))
-    plot_observability(
+    figure = plot_observability(
         night,
         report,
         criteria,
         f"{label} from {site.info.name}, night of {evening}",
-        folder,
     )
+    save_figure(figure, folder / "observability")
+
     return report, folder

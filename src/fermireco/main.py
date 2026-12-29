@@ -49,7 +49,7 @@ def build_parser() -> argparse.ArgumentParser:
     observe.add_argument("--lat", type=float, default=None)
     observe.add_argument("--lon", type=float, default=None, help="degrees east")
     observe.add_argument("--height", type=float, default=0.0)
-    observe.add_argument("--timezone", default=None, help="e.g. Europe/Paris")
+    observe.add_argument("--timezone", default="UTC", help="e.g. Europe/Paris")
     observe.add_argument(
         "--date", type=date.fromisoformat, help="evening of the night, YYYY-MM-DD"
     )

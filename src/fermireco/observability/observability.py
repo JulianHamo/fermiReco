@@ -60,8 +60,50 @@ class Night:
     step_hours: float
 
 
+def _add_custom_observatory(
+    name: str,
+    lat: float,
+    lon: float,
+    height: float,
+    timezone: str,
+) -> EarthLocation:
+    """Add custom observatory to ADDITIONAL_SITES."""
+    site = EarthLocation.from_geodetic(
+        lon=lon * u.deg, lat=lat * u.deg, height=height * u.m
+    )
+    site.info.name = name.lower()
+    site.info.meta = {}
+    site.info.meta["timezone"] = timezone
+    return {name.lower(): site}
+
+
+_ADDITIONAL_SITES: dict[str, EarthLocation] = {}
+for data in [
+    ("MAGIC", 28.7619, -17.8899, 2200, "Atlantic/Canary"),
+    ("VERITAS", 31.6750, -110.9521, 1268, "America/Phoenix"),
+    ("HESS", -23.2718, 16.5002, 1800, "Africa/Windhoek"),
+    ("H.E.S.S.", -23.2718, 16.5002, 1800, "Africa/Windhoek"),
+    ("LST-1", 28.7615, -17.8914, 2180, "Atlantic/Canary"),
+    ("LST1", 28.7615, -17.8914, 2180, "Atlantic/Canary"),
+    ("LST", 28.7615, -17.8914, 2180, "Atlantic/Canary"),
+    ("CTAON", 28.7615, -17.8914, 2180, "Atlantic/Canary"),
+    ("CTAN", 28.7615, -17.8914, 2180, "Atlantic/Canary"),
+    ("CTAONORTH", 28.7615, -17.8914, 2180, "Atlantic/Canary"),
+    ("CTANORTH", 28.7615, -17.8914, 2180, "Atlantic/Canary"),
+    ("CTAO-N", 28.7615, -17.8914, 2180, "Atlantic/Canary"),
+    ("CTA-N", 28.7615, -17.8914, 2180, "Atlantic/Canary"),
+    ("CTAO-NORTH", 28.7615, -17.8914, 2180, "Atlantic/Canary"),
+    ("CTA-NORTH", 28.7615, -17.8914, 2180, "Atlantic/Canary"),
+]:
+    _ADDITIONAL_SITES |= _add_custom_observatory(*data)
+
+
 def get_observatory(
-    name: str, lat: float | None, lon: float | None, height: float, timezone: str | None
+    name: str,
+    lat: float | None = None,
+    lon: float | None = None,
+    height: float = 0.0,
+    timezone: str | None = None,
 ) -> EarthLocation:
     """Retrieve EarthLocation from known observatory or one filled in from CLI."""
     if lat is not None and lon is not None:
@@ -72,17 +114,22 @@ def get_observatory(
         )
         site.info.name = name
         if timezone is None:
+            log.warning("Timezone not filled in, assuming UTC")
             timezone = "UTC"
-        else:
-            try:
-                ZoneInfo(timezone)
-            except (ZoneInfoNotFoundError, ValueError) as exc:
-                log.warning(f"Timezone not found, assuming UTC: {exc}")
-                timezone = "UTC"
-        site.info.meta["timezone"] = timezone
-    elif lat is None and lon is None:
         try:
-            site = EarthLocation.of_site(name)
+            ZoneInfo(timezone)
+        except (ZoneInfoNotFoundError, ValueError) as exc:
+            print("exc:", exc)
+            log.warning(f"Timezone not found, assuming UTC: {exc}")
+            timezone = "UTC"
+        site.info.meta = {}
+        site.info.meta["timezone"] = timezone
+        return site
+    if lat is None and lon is None:
+        if name.lower() in _ADDITIONAL_SITES.keys():
+            return _ADDITIONAL_SITES[name.lower()]
+        try:
+            return EarthLocation.of_site(name)
         except UnknownSiteException as exc:
             raise ConfigurationError(
                 "Unknown site name, "
@@ -93,7 +140,6 @@ def get_observatory(
             "Both latitude and longitude must be filled in "
             "to initialize a custom observatory."
         )
-    return site
 
 
 def current_night(site: EarthLocation, now: datetime | None = None) -> date:

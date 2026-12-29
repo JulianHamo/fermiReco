@@ -1,7 +1,6 @@
 """The observability figure: elevation against time, and the sky view."""
 
 from datetime import UTC, tzinfo
-from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -165,7 +164,7 @@ def _sky_panel(axis: Any, night: Night, criteria: Criteria) -> None:
 
 
 def plot_observability(
-    night: Night, summary: dict, criteria: Criteria, title: str, directory: Path
+    night: Night, summary: dict, criteria: Criteria, title: str
 ) -> matplotlib.figure.Figure:
     """Save the two panels as PNG and PDF."""
     zone = get_zone(night.local[0].tzinfo)
