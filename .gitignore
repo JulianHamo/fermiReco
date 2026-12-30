@@ -104,6 +104,7 @@ outputs/
 figures/
 data/
 stages/
+tmp/
 
 # =========================
 # Example notebook outputs
