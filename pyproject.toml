@@ -15,7 +15,8 @@ dependencies = [
     "healpy",
     "gammapy",
     "matplotlib",
-    "ebltable"
+    "ebltable",
+    "fink_client",
 ]
 
 [project.scripts]
@@ -50,7 +51,13 @@ warn_redundant_casts = true
 warn_unused_ignores = true
 
 [[tool.mypy.overrides]]
-module = ["astropy.*", "yaml.*", "fermipy.*", "ebltable.*"]
+module = [
+    "astropy.*",
+    "yaml.*",
+    "fermipy.*",
+    "ebltable.*",
+    "fink_client.*",
+]
 ignore_missing_imports = true
 
 [dependency-groups]
