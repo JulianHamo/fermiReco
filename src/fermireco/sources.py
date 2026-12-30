@@ -96,7 +96,7 @@ def bodies_in_roi(
 
 def match_source(
     object_id: str,
-    path: Path = CORRESPONDENCE_TABLE_PATH,
+    path: Path | None,
     ztf_key: str = "ZTF_name",
     fgl_key: str = "4FGL_name",
 ) -> str | None:
@@ -105,7 +105,9 @@ def match_source(
     Run on `CORRESPONDENCE_TABLE_PATH`, a precomputed table.
     Return `None` if no correspondence is found.
     """
-    catalog = pd.read_parquet(CORRESPONDENCE_TABLE_PATH)
+    if path is None:
+        path = CORRESPONDENCE_TABLE_PATH
+    catalog = pd.read_parquet(path)
     if np.any(catalog[ztf_key] == object_id):
         return str(catalog.loc[catalog[ztf_key] == object_id, fgl_key].iloc[0])
     return None
