@@ -23,3 +23,7 @@ class CatalogError(FermiMonitorError):
 
 class AnalysisError(FermiMonitorError):
     """Fermipy analysis could not finish."""
+
+
+class AlertError(FermiMonitorError):
+    """A Fink alert lacks what is needed to act on it."""
