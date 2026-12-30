@@ -1,5 +1,6 @@
 """Take triggers from the queue and analyse them one at a time."""
 
+import csv
 import logging
 import subprocess
 import sys
@@ -8,6 +9,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
+from ..exceptions import ConfigurationError
 from ..io.writer import slug
 from ..observability.observability import Criteria, get_observatory
 from ..observability.report import check_observability
@@ -25,6 +27,20 @@ class WorkerOptions:
     max_attempts: int = 2
     retry_hours: float = 1.0
     timeout_hours: float = 4.0
+
+
+def load_redshifts(path: Path | None) -> dict[str, float]:
+    """Read a CSV with the columns source and redshift."""
+    if path is None:
+        return {}
+    try:
+        with path.open(newline="") as handle:
+            return {
+                row["source"].strip(): float(row["redshift"])
+                for row in csv.DictReader(handle)
+            }
+    except (OSError, KeyError, ValueError, AttributeError) as exc:
+        raise ConfigurationError(f"Bad redshift table {path}: {exc}") from exc
 
 
 def run_analysis(
