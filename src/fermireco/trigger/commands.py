@@ -2,17 +2,19 @@
 
 import argparse
 import json
-import sys
+import logging
 import time
 from pathlib import Path
 
 from ..exceptions import FermiMonitorError
 from ..io.fink import TOPIC, open_consumer
 from ..logging_setup import setup_logging
-from ..sources import default_catalog
+from ..sources import CORRESPONDENCE_TABLE_PATH
 from .listener import handle_packet, listen
 from .queue import TriggerQueue
 from .worker import WorkerOptions, load_redshifts, process_next
+
+log = logging.getLogger(__name__)
 
 NAMES = ("listen", "work", "queue")
 
@@ -34,29 +36,32 @@ def add_parsers(commands: argparse._SubParsersAction) -> None:
     worker = commands.add_parser("work", help="analyse queued alerts")
     worker.add_argument("--once", action="store_true", help="stop when nothing is due")
     worker.add_argument("--redshifts", type=Path, help="CSV: source,redshift")
-    worker.add_argument("--observatory", default="MAGIC")
+    worker.add_argument("--observatory", default="LST1")
     worker.add_argument("--output", type=Path, default=Path("results"))
     worker.add_argument("--data-dir", type=Path, default=Path("data"))
 
     shown = commands.add_parser("queue", help="show the queue")
     for command in (listener, worker, shown):
-        command.add_argument("--state", type=Path, default=Path("trigger/queue.db"))
+        command.add_argument(
+            "--state", type=Path, default=Path("results/trigger/queue.db")
+        )
 
 
 def run(args: argparse.Namespace) -> int:
+    args.state.parent.mkdir(parents=True, exist_ok=True)
+    setup_logging(args.state.parent / f"{args.command}.log")
     try:
         queue = TriggerQueue(args.state)
         if args.command == "queue":
             for row in queue.rows():
-                print(
+                log.info(
                     f"{row['received'][:19]}  {row['status']:9s} "
                     f"{row['source'] or '-':20s} {row['object_id']}  "
                     f"{row['message'] or ''}"
                 )
             return 0
-        setup_logging(args.state.parent / f"{args.command}.log")
         if args.command == "listen":
-            catalog = args.catalog or default_catalog()
+            catalog = args.catalog or CORRESPONDENCE_TABLE_PATH
             options = {
                 "cooldown_hours": args.cooldown_hours,
                 "delay_hours": args.delay_hours,
@@ -65,7 +70,7 @@ def run(args: argparse.Namespace) -> int:
             }
             if args.from_file:
                 packet = json.loads(args.from_file.read_text())
-                print(handle_packet(packet, queue, catalog, **options))
+                log.info(handle_packet(packet, queue, catalog, **options))
             else:
                 listen(open_consumer(args.topic), queue, catalog, **options)
             return 0
@@ -83,5 +88,5 @@ def run(args: argparse.Namespace) -> int:
         except KeyboardInterrupt:
             return 0
     except (FermiMonitorError, OSError, ValueError, ImportError) as exc:
-        print(f"Error: {exc}", file=sys.stderr)
+        log.error(f"Error: {exc}")
         return 2

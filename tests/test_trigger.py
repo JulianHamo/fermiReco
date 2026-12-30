@@ -14,9 +14,9 @@ from fermireco.trigger import worker
 from fermireco.trigger.listener import handle_packet, listen
 from fermireco.trigger.queue import TriggerQueue
 
-NAME = "4FGL J1256.1-0547"
-OBJECT_ID = "ZTF21abbytqq"
-PACKET = json.loads((Path(__file__).parent / "alert_3c279.json").read_text())
+NAME = "4FGL J1800.6+7828"
+OBJECT_ID = "ZTF18abaxfzj"
+PACKET = json.loads((Path(__file__).parent / "alert_s51803+784.json").read_text())
 NOW = datetime(2026, 12, 30, tzinfo=UTC)
 
 

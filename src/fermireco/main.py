@@ -16,6 +16,7 @@ from .request import RunRequest
 from .settings import load_settings
 from .sources import default_catalog, lookup_source, normalise_name
 from .timeutils import time_window
+from .trigger import commands as trigger_commands
 
 log = logging.getLogger("fermireco.main")
 
@@ -60,6 +61,8 @@ def build_parser() -> argparse.ArgumentParser:
     observe.add_argument("--max-moon-illumination", type=float, default=1.0)
     observe.add_argument("--output", type=Path, default=Path("results"))
     observe.add_argument("--catalog", type=Path, help="other 4FGL file")
+
+    trigger_commands.add_parsers(commands)
 
     for command in (analyze, again):
         command.add_argument(
@@ -151,6 +154,8 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.command == "observe":
         return _observe(args)
+    if args.command in trigger_commands.NAMES:
+        return trigger_commands.run(args)
     try:
         if args.redshift is not None and not 0 < args.redshift < 10:
             raise ConfigurationError("Redshift must be between 0 and 10")
