@@ -24,3 +24,8 @@ def met_to_utc(met: float) -> str:
     """Convert Fermi MET to an ISO UTC string (leap seconds included)."""
     start = Time("2001-01-01T00:00:00", scale="utc").tai
     return str((start + TimeDelta(met, format="sec")).utc.isot)
+
+
+def jd_to_mjd(jd: float) -> float:
+    """Convert JD to MJD."""
+    return jd - 2440587.5
