@@ -8,6 +8,7 @@ from pathlib import Path
 
 import astropy.units as u
 import numpy as np
+import pandas as pd
 from astropy.coordinates import SkyCoord, get_body
 from astropy.io import fits
 from astropy.time import Time
@@ -15,6 +16,8 @@ from astropy.time import Time
 from .exceptions import CatalogError, SourceNameError
 
 DR4_FILE = "gll_psc_v35.fit"
+CORRESPONDENCE_TABLE_PATH = Path(__file__).parent / "catalogs"
+CORRESPONDENCE_TABLE_PATH /= "CTAO_blazars_ztf_dr24_v09_2026.parquet"
 _PATTERN = re.compile(
     r"(?:4FGL)?\s*J(\d{2})(\d{2}\.\d)([+-])(\d{2})(\d{2})([a-z]?)",
 )
@@ -89,3 +92,20 @@ def bodies_in_roi(
                 f"{separation.min():.1f} deg) and is not in the model"
             )
     return messages
+
+
+def match_source(
+    object_id: str,
+    path: Path = CORRESPONDENCE_TABLE_PATH,
+    ztf_key: str = "ZTF_name",
+    fgl_key: str = "4FGL_name",
+) -> str | None:
+    """Match the ZTF source with its 4FGL counterpart.
+
+    Run on `CORRESPONDENCE_TABLE_PATH`, a precomputed table.
+    Return `None` if no correspondence is found.
+    """
+    catalog = pd.read_parquet(CORRESPONDENCE_TABLE_PATH)
+    if np.any(catalog[ztf_key] == object_id):
+        return str(catalog.loc[catalog[ztf_key] == object_id, fgl_key].iloc[0])
+    return None
