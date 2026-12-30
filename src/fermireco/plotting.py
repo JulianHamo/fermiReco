@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Any
 
 import matplotlib
+import numpy as np
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
@@ -99,6 +100,15 @@ def plot_histogram(
     else:
         axis = figure.gca()
     axis.stairs(counts, edges, color=color, label=label, linewidth=1.5)
+    axis.errorbar(
+        (np.array(edges[:-1]) + np.array(edges[1:])) / 2,
+        counts,
+        yerr=np.sqrt(counts),
+        ls="",
+        marker="",
+        color=color,
+        alpha=0.7,
+    )
     axis.set(
         xscale="log",
         title=title,
