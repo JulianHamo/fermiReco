@@ -69,14 +69,14 @@ def run(args: argparse.Namespace) -> int:
             else:
                 listen(open_consumer(args.topic), queue, catalog, **options)
             return 0
-        options = WorkerOptions(
+        worker_options = WorkerOptions(
             args.output, args.data_dir, observatory=args.observatory
         )
         redshifts = load_redshifts(args.redshifts)
         queue.recover()
         try:
             while True:
-                if not process_next(queue, options, redshifts):
+                if not process_next(queue, worker_options, redshifts):
                     if args.once:
                         return 0
                     time.sleep(30)
