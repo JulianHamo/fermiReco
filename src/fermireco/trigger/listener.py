@@ -5,6 +5,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import pandas as pd
+
 from ..exceptions import AlertError
 from ..io.fink import parse_alert
 from ..sources import match_source
@@ -14,7 +16,7 @@ log = logging.getLogger(__name__)
 
 
 def handle_packet(
-    packet: dict,
+    packet: pd.DataFrame,
     queue: TriggerQueue,
     catalog: Path,
     cooldown_hours: float = 24.0,
