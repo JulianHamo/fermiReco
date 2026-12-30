@@ -4,8 +4,8 @@ import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import pandas as pd
 import pytest
-from astropy.io import fits
 
 from fermireco.exceptions import AlertError, ConfigurationError
 from fermireco.io.fink import TOPIC, parse_alert
@@ -15,6 +15,7 @@ from fermireco.trigger.listener import handle_packet, listen
 from fermireco.trigger.queue import TriggerQueue
 
 NAME = "4FGL J1256.1-0547"
+OBJECT_ID = "ZTF21abbytqq"
 PACKET = json.loads((Path(__file__).parent / "alert_3c279.json").read_text())
 NOW = datetime(2026, 12, 30, tzinfo=UTC)
 
@@ -29,14 +30,14 @@ def packet(candid, when=None):
 
 @pytest.fixture
 def catalog(tmp_path):
-    columns = [
-        fits.Column("Source_Name", "18A", array=[NAME, "4FGL J0000.0+0000"]),
-        fits.Column("RA_Counterpart", "D", array=[194.046527, float("nan")]),
-        fits.Column("DEC_Counterpart", "D", array=[-5.789313, float("nan")]),
-    ]
-    table = fits.BinTableHDU.from_columns(columns, name="LAT_Point_Source_Catalog")
+    table = pd.DataFrame(
+        {
+            "ZTF_name": [OBJECT_ID, "ZTF21bbatfgh"],
+            "4FGL_name": [NAME, "4FGL J0000.0+0000"],
+        }
+    )
     path = tmp_path / "cat.fits"
-    fits.HDUList([fits.PrimaryHDU(), table]).writeto(path)
+    table.to_parquet(path)
     return path
 
 
@@ -57,8 +58,8 @@ def test_parse_and_topic():
 
 
 def test_match(catalog):
-    assert match_source(catalog, 194.0466, -5.7893, 5.0) == NAME
-    assert match_source(catalog, 194.0415, -5.7887, 5.0) is None
+    assert match_source(OBJECT_ID, catalog) == NAME
+    assert match_source("ZTF21zzzzzzz", catalog) is None
 
 
 def test_one_analysis_per_source_per_cooldown(queue):
