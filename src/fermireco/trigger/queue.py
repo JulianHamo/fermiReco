@@ -72,3 +72,54 @@ class TriggerQueue:
             ),
         )
         return status
+
+    def claim(self, now: datetime) -> dict | None:
+        """Mark the oldest due trigger as running and return it."""
+        row = self.db.execute(
+            "SELECT * FROM triggers WHERE status = 'pending' AND due <= ? "
+            "ORDER BY due LIMIT 1",
+            (now.isoformat(),),
+        ).fetchone()
+        if row is None:
+            return None
+        self.db.execute(
+            "UPDATE triggers SET status = 'running', attempts = attempts + 1 "
+            "WHERE candid = ?",
+            (row["candid"],),
+        )
+        return dict(row) | {"attempts": row["attempts"] + 1}
+
+    def finish(
+        self,
+        trigger: dict,
+        success: bool,
+        now: datetime,
+        max_attempts: int,
+        retry_hours: float,
+        run_dir: str | None = None,
+        message: str = "",
+    ) -> None:
+        """Record the outcome; a failure is retried up to max_attempts."""
+        retry = not success and trigger["attempts"] < max_attempts
+        status = "done" if success else "pending" if retry else "failed"
+        due = (
+            (now + timedelta(hours=retry_hours)).isoformat()
+            if retry
+            else trigger["due"]
+        )
+        self.db.execute(
+            "UPDATE triggers SET status = ?, due = ?, run_dir = ?, "
+            "message = ? WHERE candid = ?",
+            (status, due, run_dir, message, trigger["candid"]),
+        )
+
+    def recover(self) -> None:
+        """Requeue work interrupted by a crash (assumes a single worker)."""
+        self.db.execute(
+            "UPDATE triggers SET status = 'pending' WHERE status = 'running'"
+        )
+
+    def rows(self) -> list[dict]:
+        return [
+            dict(r) for r in self.db.execute("SELECT * FROM triggers ORDER BY received")
+        ]
