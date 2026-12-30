@@ -3,12 +3,15 @@
 import logging
 import subprocess
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 
 from ..io.writer import slug
 from ..observability.observability import Criteria, get_observatory
 from ..observability.report import check_observability
+from .queue import TriggerQueue
 
 log = logging.getLogger(__name__)
 
@@ -74,3 +77,36 @@ def report_visibility(trigger: dict, options: WorkerOptions) -> None:
             100 * moon["illumination"],
             moon["min_separation_when_up"],
         )
+
+
+def process_next(
+    queue: TriggerQueue,
+    options: WorkerOptions,
+    redshifts: dict[str, float],
+    runner: Callable = run_analysis,
+) -> bool:
+    """Handle one due trigger. Return False if there was none."""
+    trigger = queue.claim(datetime.now(UTC))
+    if trigger is None:
+        return False
+    source = trigger["source"]
+    log.info("Analysing %s (alert %s)", source, trigger["candid"])
+    report_visibility(trigger, options)
+    if source not in redshifts:
+        log.warning("No redshift for %s: no EBL correction", source)
+    try:
+        code, run_dir = runner(source, redshifts.get(source), options)
+        message = "" if code == 0 else f"exit code {code}"
+    except Exception as exc:
+        code, run_dir, message = 1, None, str(exc)
+    queue.finish(
+        trigger,
+        code == 0,
+        datetime.now(UTC),
+        options.max_attempts,
+        options.retry_hours,
+        run_dir,
+        message,
+    )
+    log.info("%s: %s", source, message or "done")
+    return True
